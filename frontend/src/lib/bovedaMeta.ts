@@ -156,7 +156,7 @@ export const INITIAL_TESTNET_EVENTS: VaultActivityEvent[] = [
     source: "vault",
     kind: "accrue",
     headline: "accrue(+5.00 XLM)",
-    detail: "Precio/Share → 1.0500 XLM · APY 60.00%",
+    detail: "Precio por share: 1.0500 XLM, APY 60.00%",
     txHash: "501ac033253fd1312578fda7989926591c286230e787b9759e7b2b7938a97d2b",
   },
   {

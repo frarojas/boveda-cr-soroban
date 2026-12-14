@@ -362,7 +362,7 @@ export async function fetchRecentVaultEvents(
           source: "vault",
           kind: "accrue",
           headline: `accrue(+${formatXlm(yieldAmt)} XLM)`,
-          detail: `Precio/Share → ${formatSharePrice(newPrice)} XLM · APY ${formatApyPercent(apyBps)}`,
+          detail: `Precio por share: ${formatSharePrice(newPrice)} XLM, APY ${formatApyPercent(apyBps)}`,
           txHash,
         });
       } else if (topic0 === "invested" && val) {

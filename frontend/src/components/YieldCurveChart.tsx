@@ -7,16 +7,20 @@ interface YieldCurveChartProps {
   currentPriceScaled: bigint;
   projectedPriceScaled: bigint;
   simYieldXlm: number;
+  onChangeSimYield: (xlm: number) => void;
   depositedXlm: bigint;
   currentUserValue: bigint;
   projectedUserValue: bigint;
   userDelta: bigint;
 }
 
+const QUICK_YIELDS = [1, 5, 10, 25];
+
 export function YieldCurveChart({
   currentPriceScaled,
   projectedPriceScaled,
   simYieldXlm,
+  onChangeSimYield,
   depositedXlm,
   currentUserValue,
   projectedUserValue,
@@ -29,18 +33,17 @@ export function YieldCurveChart({
   const actualPrice = Math.max(basePrice, Number(currentPriceScaled) / PRICE_SCALE);
   const simPrice = Math.max(actualPrice, Number(projectedPriceScaled) / PRICE_SCALE);
 
-  // Calmer trajectory angle with clear headroom so point labels never collide with lines
   const span = Math.max(simPrice - basePrice, 0.05);
-  const yMin = basePrice - span * 0.12;
-  const yMax = simPrice + span * 0.42;
+  const yMin = basePrice - span * 0.14;
+  const yMax = simPrice + span * 0.44;
   const yRange = Math.max(yMax - yMin, 0.01);
 
-  const width = 560;
-  const height = 152;
+  const width = 620;
+  const height = 186;
   const padLeft = 10;
-  const padRight = 82;
-  const padTop = 30;
-  const padBottom = 14;
+  const padRight = 84;
+  const padTop = 34;
+  const padBottom = 16;
   const plotW = width - padLeft - padRight;
   const plotH = height - padTop - padBottom;
 
@@ -48,7 +51,7 @@ export function YieldCurveChart({
     padTop + plotH - ((val - yMin) / yRange) * plotH;
 
   const x0 = padLeft;
-  const x1 = padLeft + plotW * 0.48;
+  const x1 = padLeft + plotW * 0.46;
   const x2 = padLeft + plotW;
 
   const y0 = mapY(basePrice);
@@ -61,198 +64,246 @@ export function YieldCurveChart({
   const activeCaption = (() => {
     if (focusedStage === "deposit") {
       return {
-        label: "Base al depositar (1.0000 XLM/share):",
+        label: "Entrada inicial a 1.0000 XLM por share",
         value: `${formatXlm(depositedXlm)} XLM`,
-        delta: "Entrada inicial",
+        delta: "Capital base",
       };
     }
     if (focusedStage === "actual") {
       const gain = currentUserValue - depositedXlm;
       return {
-        label: `Posición actual (${formatSharePrice(currentPriceScaled)} XLM/share):`,
+        label: `Posición actual a ${formatSharePrice(currentPriceScaled)} XLM por share`,
         value: `${formatXlm(currentUserValue)} XLM`,
-        delta: `${gain >= 0n ? "+" : ""}${formatXlm(gain)} XLM devengado`,
+        delta: `${gain >= 0n ? "+" : ""}${formatXlm(gain)} XLM ganados`,
       };
     }
     return {
-      label: `Proyección tras accrue(+${simYieldXlm} XLM):`,
+      label: `Si el admin distribuye +${simYieldXlm} XLM`,
       value: `${formatXlm(projectedUserValue)} XLM`,
-      delta: `+${formatXlm(userDelta)} XLM adicional`,
+      delta: `+${formatXlm(userDelta)} XLM adicionales`,
     };
   })();
 
   return (
     <div
-      className="yield-chart-wrap"
-      aria-label={`Curva de precio por share: base 1.0000 XLM, actual ${formatSharePrice(currentPriceScaled)} XLM, simulado ${formatSharePrice(projectedPriceScaled)} XLM`}
+      className="yield-stage"
+      aria-label={`Curva de precio por share: base 1.0000 XLM, actual ${formatSharePrice(currentPriceScaled)} XLM, proyectado ${formatSharePrice(projectedPriceScaled)} XLM`}
     >
-      <div className="yield-chart-canvas">
+      <div className="yield-canvas">
         <svg
-          className="yield-chart-svg"
+          className="yield-svg"
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           preserveAspectRatio="xMidYMid meet"
         >
           <defs>
             <linearGradient id={`area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#22c55e" stopOpacity="0.16" />
-              <stop offset="100%" stopColor="#22c55e" stopOpacity="0" />
+              <stop offset="0%" stopColor="#28b873" stopOpacity="0.18" />
+              <stop offset="100%" stopColor="#28b873" stopOpacity="0" />
             </linearGradient>
           </defs>
 
-          {/* Horizontal subtle gridlines */}
-          <line x1={padLeft} y1={y2} x2={x2} y2={y2} stroke="#1b2029" strokeWidth="1" />
-          <line x1={padLeft} y1={y1} x2={x2} y2={y1} stroke="#1b2029" strokeWidth="1" />
-          <line x1={padLeft} y1={y0} x2={x2} y2={y0} stroke="#1b2029" strokeWidth="1" />
+          {/* Subtle horizontal guide rules */}
+          <line x1={padLeft} y1={y2} x2={x2} y2={y2} stroke="#1a1f28" strokeWidth="1" />
+          <line x1={padLeft} y1={y1} x2={x2} y2={y1} stroke="#1a1f28" strokeWidth="1" />
+          <line x1={padLeft} y1={y0} x2={x2} y2={y0} stroke="#1a1f28" strokeWidth="1" />
 
-          {/* Soft emerald area wash strictly beneath realized segment */}
-          <path d={areaPath} fill={`url(#area-${gradId})`} className="chart-anim" />
+          {/* Vertical marker tick at actual point */}
+          <line
+            x1={x1}
+            y1={y1}
+            x2={x1}
+            y2={baselineY}
+            stroke="#262c38"
+            strokeWidth="1"
+            strokeDasharray="2 3"
+          />
 
-          {/* Solid realized trajectory: Base -> Actual */}
+          {/* Soft jade wash under realized curve */}
+          <path d={areaPath} fill={`url(#area-${gradId})`} className="curve-motion" />
+
+          {/* Solid realized trajectory */}
           <line
             x1={x0}
             y1={y0}
             x2={x1}
             y2={y1}
-            stroke="#f8fafc"
-            strokeWidth="2"
+            stroke="#f2f4f7"
+            strokeWidth="2.2"
             strokeLinecap="round"
-            className="chart-anim"
+            className="curve-motion"
           />
 
-          {/* Dashed projected trajectory: Actual -> Simulated */}
+          {/* Dashed projected trajectory */}
           <line
             x1={x1}
             y1={y1}
             x2={x2}
             y2={y2}
-            stroke="#22c55e"
-            strokeWidth="2"
+            stroke="#28b873"
+            strokeWidth="2.2"
             strokeDasharray="3 4"
             strokeLinecap="round"
-            className="chart-anim"
+            className="curve-motion"
           />
 
-          {/* Interactive stage nodes */}
+          {/* Stage nodes */}
           <circle
             cx={x0}
             cy={y0}
             r={focusedStage === "deposit" ? 4.5 : 3}
-            fill={focusedStage === "deposit" ? "#ffffff" : "#8792a3"}
-            className="chart-anim"
+            fill={focusedStage === "deposit" ? "#f2f4f7" : "#8792a3"}
+            className="curve-motion"
           />
 
           <circle
             cx={x1}
             cy={y1}
-            r="7.5"
-            fill="#22c55e"
-            fillOpacity={focusedStage === "actual" ? 0.28 : 0.16}
-            className="chart-anim"
+            r="8"
+            fill="#28b873"
+            fillOpacity={focusedStage === "actual" ? 0.28 : 0.14}
+            className="curve-motion"
           />
           <circle
             cx={x1}
             cy={y1}
-            r="4"
-            fill="#ffffff"
-            className="chart-anim"
+            r="4.2"
+            fill="#f2f4f7"
+            className="curve-motion"
           />
 
           <circle
             cx={x2}
             cy={y2}
-            r={focusedStage === "simulated" ? 4.5 : 3.5}
-            fill="#0f1218"
-            stroke="#22c55e"
-            strokeWidth="2"
-            className="chart-anim"
+            r={focusedStage === "simulated" ? 4.8 : 3.8}
+            fill="#0b0d10"
+            stroke="#28b873"
+            strokeWidth="2.2"
+            className="curve-motion"
           />
 
-          {/* Desktop-crisp point annotations in tabular Manrope, lifted well clear of the slope */}
+          {/* Desktop point labels (lifted clear of the trajectory) */}
           <text
             x={x0}
-            y={y0 - 15}
-            className="chart-point-label chart-point-label--muted chart-svg-desktop-only"
+            y={y0 - 16}
+            className="curve-label curve-label--muted curve-desktop-only"
           >
             1.0000
           </text>
 
           <text
             x={x1}
-            y={Math.max(15, y1 - 15)}
+            y={Math.max(16, y1 - 16)}
             textAnchor="middle"
-            className="chart-point-label chart-point-label--bright chart-svg-desktop-only"
+            className="curve-label curve-label--primary curve-desktop-only"
           >
-            {formatSharePrice(currentPriceScaled)} (Actual)
+            {formatSharePrice(currentPriceScaled)} actual
           </text>
 
           <text
             x={x2 - 2}
-            y={Math.max(15, y2 - 14)}
+            y={Math.max(16, y2 - 15)}
             textAnchor="end"
-            className="chart-point-label chart-point-label--calm chart-svg-desktop-only"
+            className="curve-label curve-label--projected curve-desktop-only"
           >
-            {formatSharePrice(projectedPriceScaled)} (Simulado +{simYieldXlm} XLM)
+            {formatSharePrice(projectedPriceScaled)} (+{simYieldXlm} XLM)
           </text>
 
-          {/* Right-aligned Y-axis ticks (high contrast >=4.5:1) */}
-          <text x={width - 2} y={y2 + 4} textAnchor="end" className="chart-axis chart-svg-desktop-only">
+          {/* Right Y-axis ticks */}
+          <text x={width - 2} y={y2 + 4} textAnchor="end" className="curve-axis curve-desktop-only">
             {simPrice.toFixed(4)} XLM
           </text>
-          {Math.abs(y1 - y2) > 15 && (
-            <text x={width - 2} y={y1 + 4} textAnchor="end" className="chart-axis chart-svg-desktop-only">
+          {Math.abs(y1 - y2) > 16 && (
+            <text x={width - 2} y={y1 + 4} textAnchor="end" className="curve-axis curve-desktop-only">
               {actualPrice.toFixed(4)} XLM
             </text>
           )}
-          {Math.abs(y0 - y1) > 15 && (
-            <text x={width - 2} y={y0 + 4} textAnchor="end" className="chart-axis chart-svg-desktop-only">
+          {Math.abs(y0 - y1) > 16 && (
+            <text x={width - 2} y={y0 + 4} textAnchor="end" className="curve-axis curve-desktop-only">
               {basePrice.toFixed(4)} XLM
             </text>
           )}
         </svg>
       </div>
 
-      {/* Crisp HTML stage strip (clickable/focusable on both desktop & mobile — never shrinks to 6px!) */}
-      <div className="chart-stage-bar" role="group" aria-label="Etapas de la curva">
+      {/* Stage selector aligned to curve nodes */}
+      <div className="stage-bar" role="group" aria-label="Etapas del rendimiento">
         <button
           type="button"
-          className={`chart-stage-btn tabular ${focusedStage === "deposit" ? "chart-stage-btn--active" : ""}`}
+          className={`stage-btn tabular ${focusedStage === "deposit" ? "stage-btn--active" : ""}`}
           onMouseEnter={() => setFocusedStage("deposit")}
           onFocus={() => setFocusedStage("deposit")}
           onClick={() => setFocusedStage("deposit")}
         >
           <span>Depósito</span>
-          <span className="chart-stage-price">1.0000</span>
+          <span className="stage-price">1.0000</span>
         </button>
         <button
           type="button"
-          className={`chart-stage-btn tabular ${focusedStage === "actual" ? "chart-stage-btn--active" : ""}`}
+          className={`stage-btn tabular ${focusedStage === "actual" ? "stage-btn--active" : ""}`}
           onMouseEnter={() => setFocusedStage("actual")}
           onFocus={() => setFocusedStage("actual")}
           onClick={() => setFocusedStage("actual")}
         >
           <span>Actual</span>
-          <span className="chart-stage-price">{formatSharePrice(currentPriceScaled)}</span>
+          <span className="stage-price">{formatSharePrice(currentPriceScaled)}</span>
         </button>
         <button
           type="button"
-          className={`chart-stage-btn tabular ${focusedStage === "simulated" ? "chart-stage-btn--active" : ""}`}
+          className={`stage-btn tabular ${focusedStage === "simulated" ? "stage-btn--active" : ""}`}
           onMouseEnter={() => setFocusedStage("simulated")}
           onFocus={() => setFocusedStage("simulated")}
           onClick={() => setFocusedStage("simulated")}
         >
-          <span>Simulado (+{simYieldXlm})</span>
-          <span className="chart-stage-price chart-stage-price--emerald">
+          <span>Proyectado</span>
+          <span className="stage-price stage-price--jade">
             {formatSharePrice(projectedPriceScaled)}
           </span>
         </button>
       </div>
 
-      <div className="yield-chart-caption tabular">
-        <span>
-          {activeCaption.label} <strong>{activeCaption.value}</strong>
-        </span>
-        <span className="yield-chart-delta">{activeCaption.delta}</span>
+      {/* Live readout + Interactive accrue scrubber */}
+      <div className="scrubber-block" id="simulador">
+        <div className="scrubber-readout tabular">
+          <span className="scrubber-copy">
+            {activeCaption.label}: <strong>{activeCaption.value}</strong>
+          </span>
+          <span className="scrubber-delta">{activeCaption.delta}</span>
+        </div>
+
+        <div className="scrubber-controls">
+          <label htmlFor="accrue-range" className="scrubber-label tabular">
+            Simular <code className="mono">accrue</code> (+{simYieldXlm} XLM)
+          </label>
+          <input
+            id="accrue-range"
+            type="range"
+            min={1}
+            max={50}
+            step={1}
+            value={simYieldXlm}
+            onChange={(e) => {
+              setFocusedStage("simulated");
+              onChangeSimYield(Number(e.target.value));
+            }}
+            className="yield-range"
+          />
+          <div className="quick-snaps" role="group" aria-label="Montos rápidos de simulación">
+            {QUICK_YIELDS.map((amt) => (
+              <button
+                key={amt}
+                type="button"
+                className={`snap-btn tabular ${simYieldXlm === amt ? "snap-btn--active" : ""}`}
+                onClick={() => {
+                  setFocusedStage("simulated");
+                  onChangeSimYield(amt);
+                }}
+              >
+                +{amt}
+              </button>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );
