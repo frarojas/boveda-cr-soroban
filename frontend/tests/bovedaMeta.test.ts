@@ -55,7 +55,7 @@ describe("bovedaMeta math & formatting", () => {
     assert.equal(STROOPS_PER_XLM, 10_000_000);
     assert.equal(formatApyPercent(6000), "60.00%");
     assert.equal(formatApyPercent(1250), "12.50%");
-    assert.equal(formatXlm(1_050_000_000n), "105,00".replace(",", formatXlm(10_000_000n).includes(",") ? "," : "."));
+    assert.equal(formatXlm(1_050_000_000n), "105.00");
     assert.equal(
       shortenAddress("CA7TZBZOJQSYHAUGBGE6EIXMCWCL7PVBP3CDUOIOQ6FFQ2YEEOAVSTGJ", 6, 5),
       "CA7TZB…VSTGJ"

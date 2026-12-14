@@ -82,7 +82,7 @@ export function formatXlm(
   stroops: bigint | number,
   decimals = 2
 ): string {
-  return stroopsToXlm(stroops).toLocaleString("es-CR", {
+  return stroopsToXlm(stroops).toLocaleString("en-US", {
     minimumFractionDigits: decimals,
     maximumFractionDigits: decimals,
   });
@@ -117,6 +117,58 @@ export function previewWithdrawAssets(
   if (shares <= 0n || totalShares <= 0n || totalAssets <= 0n) return 0n;
   return (shares * totalAssets) / totalShares;
 }
+
+export const INITIAL_TESTNET_VAULT_STATE: RawVaultState = {
+  admin: DEMO_ADMIN_ADDRESS,
+  token: NATIVE_XLM_SAC_ID,
+  total_assets: 1_050_000_000n,
+  total_shares: 1_000_000_000n,
+  price_per_share: 10_500_000n,
+  total_yield_accrued: 50_000_000n,
+  accrue_count: 1,
+  estimated_apy_bps: 6000,
+  paused: false,
+  created_ledger: 1_482_000,
+  last_accrue_ledger: 1_482_041,
+};
+
+export const INITIAL_TESTNET_POSITION: RawPositionReport = {
+  user: DEMO_ADMIN_ADDRESS,
+  vault: VAULT_CONTRACT_ID,
+  shares: 1_000_000_000n,
+  total_deposited: 1_000_000_000n,
+  total_withdrawn: 0n,
+  current_value: 1_050_000_000n,
+  profit: 50_000_000n,
+  price_per_share: 10_500_000n,
+  estimated_apy_bps: 6000,
+  vault_total_assets: 1_050_000_000n,
+  vault_total_shares: 1_000_000_000n,
+  vault_total_yield: 50_000_000n,
+  investor_vault_shares: 1_000_000_000n,
+  vault_paused: false,
+};
+
+export const INITIAL_TESTNET_EVENTS: VaultActivityEvent[] = [
+  {
+    id: "verified-accrue-5",
+    ledger: 1_482_041,
+    source: "vault",
+    kind: "accrue",
+    headline: "accrue(+5.00 XLM)",
+    detail: "Precio/Share → 1.0500 XLM · APY 60.00%",
+    txHash: "501ac033253fd1312578fda7989926591c286230e787b9759e7b2b7938a97d2b",
+  },
+  {
+    id: "verified-invest-100",
+    ledger: 1_482_018,
+    source: "investor",
+    kind: "invest",
+    headline: "GCJLY…5UKS invirtió 100.00 XLM",
+    detail: "+100.00 shares a 1.0000 XLM/share",
+    txHash: "8846ee818c32fae6ff1974a8236c4f5f175cf6ef4e2436597b02309413890df7",
+  },
+];
 
 /**
  * Simulates the new share price and user position value after an admin `accrue(yieldStroops)` call.

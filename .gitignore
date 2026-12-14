@@ -3,6 +3,11 @@ node_modules/
 frontend/dist/
 frontend/.vite/
 test_snapshots/
+.impeccable/questions/
+.impeccable/mocks/
+.impeccable/review/
+.impeccable/build/
+.impeccable/config.local.json
 .DS_Store
 *.wasm
 .env

@@ -1,27 +1,24 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  ArrowDownLeft,
-  ArrowUpRight,
   Check,
   CheckCircle2,
   Coins,
   Copy,
   ExternalLink,
-  Landmark,
-  Lock,
   LogOut,
   Pause,
   Play,
   RefreshCw,
-  ShieldCheck,
-  Sparkles,
-  TrendingUp,
   Wallet,
 } from "lucide-react";
+import { YieldCurveChart } from "./components/YieldCurveChart";
 import { useStellarWallet } from "./hooks/useStellarWallet";
 import {
   DEMO_ADMIN_ADDRESS,
+  INITIAL_TESTNET_EVENTS,
+  INITIAL_TESTNET_POSITION,
+  INITIAL_TESTNET_VAULT_STATE,
   INVESTOR_CONTRACT_ID,
   INVESTOR_EXPERT_URL,
   INVESTOR_LAB_URL,
@@ -67,13 +64,21 @@ const INVEST_PRESETS = [10, 50, 100];
 export default function App() {
   const wallet = useStellarWallet();
 
-  const [vaultState, setVaultState] = useState<RawVaultState | null>(null);
-  const [investorCount, setInvestorCount] = useState<number>(0);
-  const [position, setPosition] = useState<RawPositionReport | null>(null);
-  const [events, setEvents] = useState<VaultActivityEvent[]>([]);
+  const [vaultState, setVaultState] = useState<RawVaultState | null>(
+    INITIAL_TESTNET_VAULT_STATE
+  );
+  const [investorCount, setInvestorCount] = useState<number>(1);
+  const [position, setPosition] = useState<RawPositionReport | null>(
+    INITIAL_TESTNET_POSITION
+  );
+  const [events, setEvents] = useState<VaultActivityEvent[]>(
+    INITIAL_TESTNET_EVENTS
+  );
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
 
   const [inspectAddress, setInspectAddress] = useState<string>(DEMO_ADMIN_ADDRESS);
   const [inspectDraft, setInspectDraft] = useState<string>(DEMO_ADMIN_ADDRESS);
+  const [showInspector, setShowInspector] = useState<boolean>(false);
 
   const [walletBalance, setWalletBalance] = useState<{
     funded: boolean;
@@ -81,7 +86,7 @@ export default function App() {
   } | null>(null);
 
   const [actionMode, setActionMode] = useState<ActionMode>("invest");
-  const [amountInput, setAmountInput] = useState<string>("100");
+  const [amountInput, setAmountInput] = useState<string>("100.00");
   const [simYieldXlm, setSimYieldXlm] = useState<number>(5);
   const [adminYieldInput, setAdminYieldInput] = useState<string>("5");
 
@@ -93,39 +98,39 @@ export default function App() {
 
   const activeAddress = wallet.address ?? inspectAddress;
 
-  // Automatically switch inspected account to connected wallet upon connect
   useEffect(() => {
     if (wallet.address) {
       setInspectAddress(wallet.address);
       setInspectDraft(wallet.address);
+      setShowInspector(false);
     }
   }, [wallet.address]);
 
-  const refreshAll = useCallback(
-    async (targetAddr: string) => {
-      setIsLoading(true);
-      try {
-        const [overview, pos, recentEvents] = await Promise.all([
-          fetchVaultOverview(),
-          fetchPositionReport(targetAddr),
-          fetchRecentVaultEvents(10),
-        ]);
-        setVaultState(overview.vault);
-        setInvestorCount(overview.investorCount);
-        setPosition(pos);
+  const refreshAll = useCallback(async (targetAddr: string) => {
+    setIsLoading(true);
+    try {
+      const [overview, pos, recentEvents] = await Promise.all([
+        fetchVaultOverview(),
+        fetchPositionReport(targetAddr),
+        fetchRecentVaultEvents(10),
+      ]);
+      setVaultState(overview.vault);
+      setInvestorCount(overview.investorCount);
+      setPosition(pos);
+      if (recentEvents.length > 0) {
         setEvents(recentEvents);
-      } catch (err) {
-        const msg =
-          err instanceof Error
-            ? err.message
-            : "No se pudo consultar el estado en Stellar Testnet.";
-        setNotice({ kind: "err", text: msg });
-      } finally {
-        setIsLoading(false);
       }
-    },
-    []
-  );
+      setLastUpdatedAt(new Date());
+    } catch (err) {
+      const msg =
+        err instanceof Error
+          ? err.message
+          : "No se pudo consultar el estado en Stellar Testnet.";
+      setNotice({ kind: "err", text: msg });
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
     void refreshAll(activeAddress);
@@ -178,8 +183,14 @@ export default function App() {
   }, [actionMode, parsedInputStroops, vaultState]);
 
   const accrueSimulation = useMemo(() => {
-    if (!vaultState || !position) return null;
     const yieldStroops = xlmToStroops(simYieldXlm);
+    if (!vaultState || !position) {
+      return {
+        nextPriceScaled: BigInt(PRICE_SCALE),
+        nextUserValue: 0n,
+        userDelta: 0n,
+      };
+    }
     return simulateAccrueImpact(
       position.shares,
       vaultState.total_assets,
@@ -199,6 +210,24 @@ export default function App() {
       ((Number(vaultState.price_per_share) - PRICE_SCALE) / PRICE_SCALE) * 100
     );
   }, [vaultState]);
+
+  const depositedPrincipalInVault = useMemo(() => {
+    if (!vaultState) return 0n;
+    const diff = vaultState.total_assets - vaultState.total_yield_accrued;
+    return diff > 0n ? diff : 0n;
+  }, [vaultState]);
+
+  const latestEvent = events[0] ?? null;
+
+  const syncLabel = useMemo(() => {
+    if (isLoading && !lastUpdatedAt) return "Sincronizando Testnet...";
+    if (!lastUpdatedAt) return "Stellar Testnet";
+    return `Actualizado ${lastUpdatedAt.toLocaleTimeString("es-CR", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })}`;
+  }, [isLoading, lastUpdatedAt]);
 
   const handleCopy = async (key: string, text: string) => {
     try {
@@ -336,7 +365,7 @@ export default function App() {
       setNotice({
         kind: nextPaused ? "warn" : "ok",
         text: nextPaused
-          ? "Bóveda pausada. Ahora los intentos de invest() devolverán VaultDepositFailed vía try_deposit."
+          ? "Bóveda pausada. Los intentos de invest() ahora devolverán VaultDepositFailed vía try_deposit."
           : "Bóveda reanudada y lista para recibir depósitos.",
         txHash,
       });
@@ -356,6 +385,7 @@ export default function App() {
     const cleaned = inspectDraft.trim();
     if (/^G[A-Z2-7]{55}$/.test(cleaned)) {
       setInspectAddress(cleaned);
+      setShowInspector(false);
       setNotice(null);
     } else {
       setNotice({
@@ -365,71 +395,117 @@ export default function App() {
     }
   };
 
+  const handleMaxInvest = () => {
+    if (walletBalance && walletBalance.xlmBalance > 2) {
+      // Keep 2 XLM reserve for Soroban fees
+      const safeMax = Math.max(0.1, walletBalance.xlmBalance - 2);
+      setAmountInput(safeMax.toFixed(2));
+    } else {
+      setAmountInput("250.00");
+    }
+  };
+
   const cliAccrueCommand = `stellar contract invoke --id ${VAULT_CONTRACT_ID} --source vaca-deployer --network testnet -- accrue --yield_amount 50000000`;
 
   return (
-    <div className="treasury-shell">
+    <div className="vault-shell">
       <header className="topbar">
         <div className="topbar-inner">
           <div className="brand">
             <div className="brand-mark" aria-hidden="true">
-              <Landmark size={19} strokeWidth={2.1} />
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                <path
+                  d="M12 2.75L20 7.35V16.65L12 21.25L4 16.65V7.35L12 2.75Z"
+                  stroke="#f5f7fa"
+                  strokeWidth="1.65"
+                  strokeLinejoin="round"
+                />
+                <path
+                  d="M12 7.5L15.9 9.75V14.25L12 16.5L8.1 14.25V9.75L12 7.5Z"
+                  stroke="#22c55e"
+                  strokeWidth="1.5"
+                  strokeLinejoin="round"
+                />
+                <circle cx="12" cy="12" r="1.4" fill="#f5f7fa" />
+              </svg>
             </div>
-            <div>
-              <h1 className="brand-title">Bóveda Pura Vida</h1>
-              <div className="brand-sub">
+            <h1 className="brand-title">Bóveda Pura Vida</h1>
+            <div className="brand-badges">
+              <span className="meta-pill">
                 <span
                   className={`status-dot ${vaultState?.paused ? "status-dot--paused" : ""}`}
                 />
-                <span>
-                  Stellar Soroban Testnet ·{" "}
-                  {vaultState?.paused ? "Bóveda pausada" : "Vault + Inversor activos"}
-                </span>
-              </div>
+                <span>{vaultState?.paused ? "Pausada" : "Testnet"}</span>
+              </span>
+              <span className="meta-pill mono">Soroban v25</span>
             </div>
           </div>
+
+          <nav className="topbar-nav" aria-label="Secciones">
+            <a href="#panel" className="nav-link">
+              Panel
+            </a>
+            <a href="#simulador" className="nav-link">
+              Simulador
+            </a>
+            <a href="#contratos" className="nav-link">
+              Contratos
+            </a>
+            <a href="#eventos" className="nav-link">
+              Eventos
+            </a>
+          </nav>
 
           <div className="topbar-actions">
             <button
               type="button"
-              className="btn btn-ghost"
+              className="btn btn-icon"
               onClick={() => void refreshAll(activeAddress)}
               disabled={isLoading}
               aria-label="Actualizar datos on-chain"
+              title="Actualizar datos desde Testnet"
             >
               <RefreshCw size={15} />
-              <span>Actualizar</span>
             </button>
 
             {wallet.address ? (
               <>
                 <div className="wallet-pill">
                   <Wallet size={14} />
-                  <span className="mono">{shortenAddress(wallet.address, 5, 4)}</span>
+                  <span className="mono">{shortenAddress(wallet.address, 4, 4)}</span>
                   {walletBalance && (
-                    <span className="wallet-balance tabular">
-                      {walletBalance.xlmBalance.toFixed(2)} XLM
-                    </span>
+                    <>
+                      <span className="wallet-sep">·</span>
+                      <span className="wallet-balance tabular">
+                        {walletBalance.xlmBalance.toLocaleString("en-US", {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })}{" "}
+                        XLM
+                      </span>
+                    </>
                   )}
                 </div>
 
-                {walletBalance && (!walletBalance.funded || walletBalance.xlmBalance < 20) && (
-                  <button
-                    type="button"
-                    className="btn btn-amber"
-                    onClick={() => void handleFundFriendbot()}
-                    disabled={isFunding}
-                  >
-                    <Coins size={14} />
-                    <span>{isFunding ? "Fondeando..." : "Friendbot"}</span>
-                  </button>
-                )}
+                {walletBalance &&
+                  (!walletBalance.funded || walletBalance.xlmBalance < 20) && (
+                    <button
+                      type="button"
+                      className="btn btn-amber"
+                      onClick={() => void handleFundFriendbot()}
+                      disabled={isFunding}
+                    >
+                      <Coins size={14} />
+                      <span>{isFunding ? "Fondeando..." : "Friendbot"}</span>
+                    </button>
+                  )}
 
                 <button
                   type="button"
-                  className="btn btn-ghost"
+                  className="btn btn-icon"
                   onClick={() => void wallet.disconnect()}
                   aria-label="Desconectar wallet"
+                  title="Desconectar wallet"
                 >
                   <LogOut size={15} />
                 </button>
@@ -441,7 +517,7 @@ export default function App() {
                 onClick={() => void wallet.connect()}
                 disabled={wallet.isConnecting}
               >
-                <Wallet size={15} />
+                <Wallet size={14} />
                 <span>
                   {wallet.isConnecting ? "Conectando..." : "Conectar Wallet"}
                 </span>
@@ -451,11 +527,11 @@ export default function App() {
         </div>
       </header>
 
-      <main className="treasury-main">
+      <main className="vault-main" id="panel">
         {wallet.error && (
           <div className="notice-bar notice-bar--err" role="alert">
             <div className="notice-content">
-              <AlertCircle size={16} />
+              <AlertCircle size={15} />
               <span>{wallet.error}</span>
             </div>
             <button
@@ -475,9 +551,9 @@ export default function App() {
           >
             <div className="notice-content">
               {notice.kind === "ok" ? (
-                <CheckCircle2 size={16} />
+                <CheckCircle2 size={15} />
               ) : (
-                <AlertCircle size={16} />
+                <AlertCircle size={15} />
               )}
               <span>{notice.text}</span>
               {notice.txHash && (
@@ -501,100 +577,95 @@ export default function App() {
           </div>
         )}
 
-        {/* Unified KPI Ledger Strip */}
-        <section className="ledger-strip" aria-label="Indicadores de la bóveda">
-          <div className="ledger-cell">
-            <span className="ledger-label">
-              <TrendingUp size={14} />
-              Precio por Share
-            </span>
-            <span className="ledger-value ledger-value--accent tabular">
-              {vaultState ? `${formatSharePrice(vaultState.price_per_share)} XLM` : "—"}
-            </span>
-            <span className="ledger-meta tabular">
+        {/* 4-Column Unified Metric Strip */}
+        <section className="kpi-strip" aria-label="Indicadores de la bóveda">
+          <div className="kpi-cell">
+            <span className="kpi-label">Precio por Share</span>
+            <span className="kpi-value tabular">
               {vaultState
-                ? `Base 1.0000 · ${sharePriceDeltaPct >= 0 ? "+" : ""}${sharePriceDeltaPct.toFixed(2)}%`
+                ? `${formatSharePrice(vaultState.price_per_share)} XLM`
+                : "—"}
+            </span>
+            <span className="kpi-sub tabular">
+              {vaultState
+                ? `${sharePriceDeltaPct >= 0 ? "+" : ""}${sharePriceDeltaPct.toFixed(2)}% sobre 1.0000`
                 : "Cargando Testnet..."}
             </span>
           </div>
 
-          <div className="ledger-cell">
-            <span className="ledger-label">
-              <Sparkles size={14} />
-              APY Estimado
+          <div className="kpi-cell">
+            <span className="kpi-label">APY Estimado</span>
+            <span className="kpi-value tabular">
+              {vaultState
+                ? formatApyPercent(vaultState.estimated_apy_bps)
+                : "—"}
             </span>
-            <span className="ledger-value tabular">
-              {vaultState ? formatApyPercent(vaultState.estimated_apy_bps) : "—"}
-            </span>
-            <span className="ledger-meta tabular">
+            <span className="kpi-sub tabular">
               {vaultState
                 ? `${vaultState.accrue_count} evento${vaultState.accrue_count === 1 ? "" : "s"} accrue()`
-                : "Calculado on-chain"}
+                : "Cálculo on-chain"}
             </span>
           </div>
 
-          <div className="ledger-cell">
-            <span className="ledger-label">
-              <Landmark size={14} />
-              Activos en Bóveda (TVL)
-            </span>
-            <span className="ledger-value tabular">
+          <div className="kpi-cell">
+            <span className="kpi-label">TVL en Bóveda</span>
+            <span className="kpi-value tabular">
               {vaultState ? `${formatXlm(vaultState.total_assets)} XLM` : "—"}
             </span>
-            <span className="ledger-meta tabular">
+            <span className="kpi-sub tabular">
               {vaultState
-                ? `${formatXlm(vaultState.total_shares)} shares · ${investorCount} inversor${investorCount === 1 ? "" : "es"}`
+                ? `${formatXlm(depositedPrincipalInVault)} depositado + ${formatXlm(vaultState.total_yield_accrued)} yield`
                 : "Native XLM SAC"}
             </span>
           </div>
 
-          <div className="ledger-cell">
-            <span className="ledger-label">
-              <ShieldCheck size={14} />
-              Rendimiento Acumulado
+          <div className="kpi-cell">
+            <span className="kpi-label">Rendimiento Acumulado</span>
+            <span className="kpi-value kpi-value--emerald tabular">
+              {vaultState
+                ? `+${formatXlm(vaultState.total_yield_accrued)} XLM`
+                : "—"}
             </span>
-            <span className="ledger-value tabular">
-              {vaultState ? `+${formatXlm(vaultState.total_yield_accrued)} XLM` : "—"}
-            </span>
-            <span className="ledger-meta">
-              {vaultState?.paused
-                ? "Estado: Pausada (solo retiros/lectura)"
-                : "100% respaldado en XLM SAC"}
+            <span className="kpi-sub kpi-sub--emerald tabular">
+              {vaultState
+                ? `${sharePriceDeltaPct >= 0 ? "+" : ""}${sharePriceDeltaPct.toFixed(2)}% · ${investorCount} inversor${investorCount === 1 ? "" : "es"}`
+                : "100% solvente"}
             </span>
           </div>
         </section>
 
-        {/* Main 2-Column Workspace */}
+        {/* Main 60 / 40 Workspace */}
         <section className="workspace-grid">
-          {/* LEFT: Position + Accrue Simulator */}
-          <div className="surface-panel">
-            <div className="panel-header">
-              <div>
+          {/* LEFT: Position + Interactive Yield Curve + Simulator */}
+          <div className="panel" id="simulador">
+            <div className="panel-head">
+              <div className="panel-title-group">
                 <h2 className="panel-title">Posición del Inversor</h2>
-                <p className="panel-subtitle">
-                  Lectura cross-contract en vivo vía{" "}
-                  <span className="mono">investor.get_position()</span>
-                </p>
+                <span className="code-chip">get_position()</span>
               </div>
-              {activeAddress === DEMO_ADMIN_ADDRESS && !wallet.address && (
-                <span className="role-badge">Cuenta demo Testnet</span>
-              )}
-              {wallet.address && activeAddress === wallet.address && (
-                <span className="role-badge role-badge--admin">Tu wallet</span>
-              )}
+              <div className="panel-meta tabular">
+                {!wallet.address && (
+                  <button
+                    type="button"
+                    className="link-btn"
+                    onClick={() => setShowInspector((v) => !v)}
+                  >
+                    {showInspector
+                      ? "Ocultar cuenta"
+                      : `Demo ${shortenAddress(activeAddress, 4, 4)}`}
+                  </button>
+                )}
+                <span>{syncLabel}</span>
+              </div>
             </div>
 
-            {!wallet.address && (
-              <form className="account-switcher" onSubmit={handleInspectSubmit}>
-                <label htmlFor="inspect-addr" className="ledger-row-key">
-                  Cuenta:
-                </label>
+            {!wallet.address && showInspector && (
+              <form className="inspect-bar" onSubmit={handleInspectSubmit}>
                 <input
-                  id="inspect-addr"
-                  className="account-input mono"
+                  className="inspect-input mono"
                   value={inspectDraft}
                   onChange={(e) => setInspectDraft(e.target.value)}
-                  placeholder="G..."
+                  placeholder="Dirección pública Stellar (G...)"
                   aria-label="Dirección Stellar a consultar"
                 />
                 <button type="submit" className="btn btn-secondary">
@@ -605,71 +676,50 @@ export default function App() {
 
             <div className="panel-body">
               <div className="position-hero">
-                <div>
-                  <div className="position-hero-label">Valor actual de la posición</div>
-                  <div className="position-hero-amount tabular">
-                    {position ? formatXlm(position.current_value) : "0.00"}
-                    <span className="position-hero-unit">XLM</span>
-                  </div>
+                <div className="position-amount tabular">
+                  {position ? `${formatXlm(position.current_value)} XLM` : "0.00 XLM"}
                 </div>
-
-                <div
-                  className={`profit-tag tabular ${
-                    !position || position.profit <= 0n ? "profit-tag--neutral" : ""
+                <span
+                  className={`profit-pill tabular ${
+                    !position || position.profit <= 0n ? "profit-pill--neutral" : ""
                   }`}
                 >
-                  <TrendingUp size={14} />
-                  <span>
-                    {position && position.profit >= 0n ? "+" : ""}
-                    {position ? formatXlm(position.profit) : "0.00"} XLM (
-                    {profitPct >= 0 ? "+" : ""}
-                    {profitPct.toFixed(2)}%)
-                  </span>
-                </div>
+                  {position && position.profit >= 0n ? "+" : ""}
+                  {position ? formatXlm(position.profit) : "0.00"} XLM (
+                  {profitPct >= 0 ? "+" : ""}
+                  {profitPct.toFixed(2)}%)
+                </span>
+              </div>
+              <div className="position-shares-sub tabular">
+                {position ? formatXlm(position.shares, 4) : "0.0000"} Shares
               </div>
 
-              <ul className="ledger-rows">
-                <li className="ledger-row">
-                  <span className="ledger-row-key">Shares acreditadas</span>
-                  <span className="ledger-row-val tabular">
-                    {position ? formatXlm(position.shares) : "0.00"} shares
-                  </span>
-                </li>
-                <li className="ledger-row">
-                  <span className="ledger-row-key">Capital depositado</span>
-                  <span className="ledger-row-val tabular">
-                    {position ? formatXlm(position.total_deposited) : "0.00"} XLM
-                  </span>
-                </li>
-                <li className="ledger-row">
-                  <span className="ledger-row-key">Capital retirado</span>
-                  <span className="ledger-row-val tabular">
-                    {position ? formatXlm(position.total_withdrawn) : "0.00"} XLM
-                  </span>
-                </li>
-                <li className="ledger-row">
-                  <span className="ledger-row-key">
-                    Shares custodiadas por Contrato Inversor
-                  </span>
-                  <span className="ledger-row-val tabular">
-                    {position ? formatXlm(position.investor_vault_shares) : "0.00"} shares
-                  </span>
-                </li>
-              </ul>
-            </div>
+              <YieldCurveChart
+                currentPriceScaled={
+                  vaultState?.price_per_share ?? BigInt(PRICE_SCALE)
+                }
+                projectedPriceScaled={accrueSimulation.nextPriceScaled}
+                simYieldXlm={simYieldXlm}
+                depositedXlm={position?.total_deposited ?? 0n}
+                currentUserValue={position?.current_value ?? 0n}
+                projectedUserValue={accrueSimulation.nextUserValue}
+                userDelta={accrueSimulation.userDelta}
+              />
 
-            {/* Interactive Accrue Impact Simulator */}
-            <div className="simulator-section">
-              <div className="simulator-head">
-                <h3 className="simulator-title">
-                  Simulador de <span className="mono">accrue(yield)</span>
-                </h3>
-                <div className="chip-group" role="group" aria-label="Monto simulado de accrue">
+              <div className="sim-strip">
+                <span className="sim-label">Simular rendimiento:</span>
+                <div
+                  className="sim-chips"
+                  role="group"
+                  aria-label="Monto de accrue a simular"
+                >
                   {SIM_YIELD_PRESETS.map((preset) => (
                     <button
                       key={preset}
                       type="button"
-                      className={`chip tabular ${simYieldXlm === preset ? "chip--active" : ""}`}
+                      className={`sim-chip tabular ${
+                        simYieldXlm === preset ? "sim-chip--active" : ""
+                      }`}
                       onClick={() => setSimYieldXlm(preset)}
                     >
                       +{preset} XLM
@@ -678,274 +728,344 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="simulator-grid">
-                <div>
-                  <div className="sim-metric-label">Nuevo precio / share</div>
-                  <div className="sim-metric-val tabular">
-                    {accrueSimulation
-                      ? `${formatSharePrice(accrueSimulation.nextPriceScaled)} XLM`
-                      : "—"}
-                  </div>
-                </div>
-                <div>
-                  <div className="sim-metric-label">Valor proyectado</div>
-                  <div className="sim-metric-val tabular">
-                    {accrueSimulation
-                      ? `${formatXlm(accrueSimulation.nextUserValue)} XLM`
-                      : "—"}
-                  </div>
-                </div>
-                <div>
-                  <div className="sim-metric-label">Incremento en posición</div>
-                  <div className="sim-metric-val sim-metric-val--gain tabular">
-                    {accrueSimulation
-                      ? `+${formatXlm(accrueSimulation.userDelta)} XLM`
-                      : "—"}
-                  </div>
-                </div>
-              </div>
+              <ul className="breakdown-list">
+                <li className="breakdown-row">
+                  <span className="breakdown-key">Shares en posesión</span>
+                  <span className="breakdown-val tabular">
+                    {position ? formatXlm(position.shares, 4) : "0.0000"}
+                  </span>
+                </li>
+                <li className="breakdown-row">
+                  <span className="breakdown-key">Capital depositado</span>
+                  <span className="breakdown-val tabular">
+                    {position ? `${formatXlm(position.total_deposited)} XLM` : "0.00 XLM"}
+                  </span>
+                </li>
+                <li className="breakdown-row">
+                  <span className="breakdown-key">Capital retirado</span>
+                  <span className="breakdown-val tabular">
+                    {position ? `${formatXlm(position.total_withdrawn)} XLM` : "0.00 XLM"}
+                  </span>
+                </li>
+                <li className="breakdown-row">
+                  <span className="breakdown-key">Interés devengado (accrued)</span>
+                  <span
+                    className={`breakdown-val tabular ${
+                      position && position.profit > 0n
+                        ? "breakdown-val--emerald"
+                        : ""
+                    }`}
+                  >
+                    {position && position.profit >= 0n ? "+" : ""}
+                    {position ? `${formatXlm(position.profit)} XLM` : "0.00 XLM"}
+                  </span>
+                </li>
+              </ul>
             </div>
           </div>
 
-          {/* RIGHT: Invest / Withdraw + Admin Accrue */}
-          <div className="surface-panel">
-            <div className="panel-header">
+          {/* RIGHT: Trade Panel + Admin Controls */}
+          <div className="panel">
+            <div className="panel-body panel-body--trade">
               <div>
-                <h2 className="panel-title">Operar vía Contrato Inversor</h2>
-                <p className="panel-subtitle">
-                  Llama a la Bóveda con <span className="mono">#[contractclient]</span> y{" "}
-                  <span className="mono">try_</span>
-                </p>
-              </div>
-            </div>
+                <div className="trade-tabs" role="tablist">
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={actionMode === "invest"}
+                    className={`trade-tab ${
+                      actionMode === "invest" ? "trade-tab--active" : ""
+                    }`}
+                    onClick={() => {
+                      setActionMode("invest");
+                      setAmountInput("100.00");
+                    }}
+                  >
+                    Invertir XLM
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={actionMode === "withdraw"}
+                    className={`trade-tab ${
+                      actionMode === "withdraw" ? "trade-tab--active" : ""
+                    }`}
+                    onClick={() => {
+                      setActionMode("withdraw");
+                      if (position && position.shares > 0n) {
+                        setAmountInput(stroopsToXlm(position.shares).toFixed(2));
+                      } else {
+                        setAmountInput("50.00");
+                      }
+                    }}
+                  >
+                    Retirar Shares
+                  </button>
+                </div>
 
-            <div className="panel-body">
-              <div className="segmented-tabs" role="tablist">
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={actionMode === "invest"}
-                  className={`tab-btn ${actionMode === "invest" ? "tab-btn--active" : ""}`}
-                  onClick={() => {
-                    setActionMode("invest");
-                    setAmountInput("100");
-                  }}
-                >
-                  Invertir XLM
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={actionMode === "withdraw"}
-                  className={`tab-btn ${actionMode === "withdraw" ? "tab-btn--active" : ""}`}
-                  onClick={() => {
-                    setActionMode("withdraw");
-                    if (position && position.shares > 0n) {
-                      setAmountInput(stroopsToXlm(position.shares).toFixed(2));
-                    } else {
-                      setAmountInput("50");
+                <form onSubmit={handleActionSubmit}>
+                  <div className="input-box">
+                    <div className="input-top-row">
+                      <input
+                        id="tx-amount"
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        className="amount-input tabular"
+                        value={amountInput}
+                        onChange={(e) => setAmountInput(e.target.value)}
+                        placeholder="100.00"
+                        aria-label={
+                          actionMode === "invest"
+                            ? "Monto en XLM a invertir"
+                            : "Shares a retirar"
+                        }
+                      />
+                      <span className="amount-unit">
+                        {actionMode === "invest" ? "XLM" : "SHARES"}
+                      </span>
+                    </div>
+                    <div className="input-balance tabular">
+                      {actionMode === "invest"
+                        ? walletBalance
+                          ? `Disponible: ${walletBalance.xlmBalance.toLocaleString("en-US", {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })} XLM`
+                          : "Conectá tu wallet en Stellar Testnet"
+                        : `Shares disponibles: ${position ? formatXlm(position.shares, 4) : "0.0000"}`}
+                    </div>
+                  </div>
+
+                  <div className="preset-row">
+                    {actionMode === "invest" ? (
+                      <>
+                        {INVEST_PRESETS.map((preset) => (
+                          <button
+                            key={preset}
+                            type="button"
+                            className={`preset-btn tabular ${
+                              Number.parseFloat(amountInput) === preset
+                                ? "preset-btn--active"
+                                : ""
+                            }`}
+                            onClick={() => setAmountInput(preset.toFixed(2))}
+                          >
+                            {preset} XLM
+                          </button>
+                        ))}
+                        <button
+                          type="button"
+                          className="preset-btn"
+                          onClick={handleMaxInvest}
+                        >
+                          Máx
+                        </button>
+                      </>
+                    ) : (
+                      [25, 50, 75, 100].map((pct) => (
+                        <button
+                          key={pct}
+                          type="button"
+                          className="preset-btn tabular"
+                          disabled={!position || position.shares <= 0n}
+                          onClick={() => {
+                            if (!position) return;
+                            const portion =
+                              (position.shares * BigInt(pct)) / 100n;
+                            setAmountInput(stroopsToXlm(portion).toFixed(4));
+                          }}
+                        >
+                          {pct === 100 ? "Máx" : `${pct}%`}
+                        </button>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="summary-box">
+                    <div className="summary-row">
+                      <span className="summary-key">
+                        {actionMode === "invest"
+                          ? "Shares estimadas"
+                          : "XLM estimados"}
+                      </span>
+                      <span className="summary-val tabular">
+                        {actionMode === "invest"
+                          ? `${formatXlm(actionPreview, 4)} SHARES`
+                          : `${formatXlm(actionPreview, 2)} XLM`}
+                      </span>
+                    </div>
+                    <div className="summary-row">
+                      <span className="summary-key">Tipo de cambio</span>
+                      <span className="summary-val tabular">
+                        {vaultState
+                          ? `${formatSharePrice(vaultState.price_per_share)} XLM/SHARE`
+                          : "1.0000 XLM/SHARE"}
+                      </span>
+                    </div>
+                    <div className="summary-row">
+                      <span className="summary-key">Función Soroban</span>
+                      <span className="summary-val summary-val--code mono">
+                        {actionMode === "invest"
+                          ? "try_deposit()"
+                          : "try_withdraw()"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="submit"
+                    className="btn btn-primary btn-full"
+                    disabled={
+                      isSubmitting ||
+                      (actionMode === "invest" && Boolean(vaultState?.paused))
                     }
-                  }}
-                >
-                  Retirar Shares
-                </button>
-              </div>
-
-              <form onSubmit={handleActionSubmit}>
-                <div className="field-label">
-                  <label htmlFor="tx-amount">
-                    {actionMode === "invest" ? "Monto a invertir" : "Shares a redimir"}
-                  </label>
-                  <span className="tabular">
-                    {actionMode === "invest"
-                      ? walletBalance
-                        ? `Disponible: ${walletBalance.xlmBalance.toFixed(2)} XLM`
-                        : "Native XLM Testnet"
-                      : `Tus shares: ${position ? formatXlm(position.shares) : "0.00"}`}
-                  </span>
-                </div>
-
-                <div className="amount-input-wrap">
-                  <input
-                    id="tx-amount"
-                    type="number"
-                    min="0.01"
-                    step="any"
-                    className="amount-input tabular"
-                    value={amountInput}
-                    onChange={(e) => setAmountInput(e.target.value)}
-                    placeholder="100"
-                  />
-                  <span className="amount-unit">
-                    {actionMode === "invest" ? "XLM" : "SHARES"}
-                  </span>
-                </div>
-
-                <div className="chip-group">
-                  {actionMode === "invest" ? (
-                    INVEST_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        className="chip tabular"
-                        onClick={() => setAmountInput(String(preset))}
-                      >
-                        {preset} XLM
-                      </button>
-                    ))
-                  ) : (
-                    [25, 50, 100].map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        className="chip tabular"
-                        disabled={!position || position.shares <= 0n}
-                        onClick={() => {
-                          if (!position) return;
-                          const portion =
-                            (position.shares * BigInt(pct)) / 100n;
-                          setAmountInput(stroopsToXlm(portion).toFixed(4));
-                        }}
-                      >
-                        {pct}%
-                      </button>
-                    ))
-                  )}
-                </div>
-
-                <div className="preview-strip">
-                  <div className="preview-row">
-                    <span className="preview-row-key">
-                      {actionMode === "invest"
-                        ? "Shares estimadas a recibir"
-                        : "XLM estimados a recibir"}
-                    </span>
-                    <span className="preview-row-val tabular">
-                      {actionMode === "invest"
-                        ? `${formatXlm(actionPreview)} shares`
-                        : `${formatXlm(actionPreview)} XLM`}
-                    </span>
-                  </div>
-                  <div className="preview-row">
-                    <span className="preview-row-key">Tipo de cambio actual</span>
-                    <span className="preview-row-val tabular">
-                      1 share ={" "}
-                      {vaultState ? formatSharePrice(vaultState.price_per_share) : "1.0000"}{" "}
-                      XLM
-                    </span>
-                  </div>
-                  <div className="preview-row">
-                    <span className="preview-row-key">Llamada cross-contract</span>
-                    <span className="preview-row-val mono">
-                      {actionMode === "invest"
-                        ? "try_deposit()"
-                        : "try_withdraw()"}
-                    </span>
-                  </div>
-                </div>
-
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-full"
-                  disabled={
-                    isSubmitting ||
-                    (actionMode === "invest" && Boolean(vaultState?.paused))
-                  }
-                >
-                  {actionMode === "invest" ? (
-                    <ArrowUpRight size={16} />
-                  ) : (
-                    <ArrowDownLeft size={16} />
-                  )}
-                  <span>
+                  >
                     {!wallet.address
                       ? "Conectar Wallet para operar"
                       : isSubmitting
-                        ? "Firmando y confirmando en Testnet..."
+                        ? "Confirmando en Testnet..."
                         : actionMode === "invest"
                           ? vaultState?.paused
                             ? "Bóveda pausada"
                             : "Invertir en la Bóveda"
                           : "Retirar a mi Wallet"}
+                  </button>
+                </form>
+              </div>
+
+              {/* Compact Admin & CLI Controls */}
+              <div className="admin-block">
+                <div className="admin-top">
+                  <span className="admin-label">
+                    Controles de Simulación / Admin (Testnet)
                   </span>
-                </button>
-              </form>
-            </div>
+                  <span
+                    className={`admin-role ${isAdminWallet ? "admin-role--ok" : ""}`}
+                  >
+                    {isAdminWallet
+                      ? "Admin conectado"
+                      : `Solo admin (${shortenAddress(
+                          vaultState?.admin ?? DEMO_ADMIN_ADDRESS,
+                          4,
+                          4
+                        )})`}
+                  </span>
+                </div>
 
-            {/* Admin Accrue & Pause Section */}
-            <div className="admin-section">
-              <div className="admin-header">
-                <h3 className="admin-title">
-                  <Lock size={14} />
-                  <span>Panel Admin · accrue()</span>
-                </h3>
-                <span
-                  className={`role-badge ${isAdminWallet ? "role-badge--admin" : ""}`}
-                >
-                  {isAdminWallet
-                    ? "Admin autorizado"
-                    : `Admin: ${shortenAddress(vaultState?.admin ?? DEMO_ADMIN_ADDRESS, 4, 4)}`}
-                </span>
-              </div>
-
-              <div className="admin-controls">
-                <input
-                  type="number"
-                  min="0.1"
-                  step="any"
-                  className="admin-yield-input tabular"
-                  value={adminYieldInput}
-                  onChange={(e) => setAdminYieldInput(e.target.value)}
-                  aria-label="Rendimiento XLM para accrue"
-                  disabled={!isAdminWallet || isSubmitting}
-                />
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => void handleAdminAccrue()}
-                  disabled={!isAdminWallet || isSubmitting}
-                >
-                  <TrendingUp size={14} />
-                  <span>Ejecutar accrue()</span>
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => void handleTogglePause()}
-                  disabled={!isAdminWallet || isSubmitting}
-                >
-                  {vaultState?.paused ? <Play size={14} /> : <Pause size={14} />}
-                  <span>{vaultState?.paused ? "Reanudar" : "Pausar"}</span>
-                </button>
-              </div>
-
-              <div className="cli-box">
-                <div className="cli-box-head">
-                  <span>Ejecutar accrue(5 XLM) por Stellar CLI</span>
+                <div className="admin-row">
+                  <div className="admin-input-wrap">
+                    <input
+                      type="number"
+                      min="0.1"
+                      step="any"
+                      className="admin-input tabular"
+                      value={adminYieldInput}
+                      onChange={(e) => setAdminYieldInput(e.target.value)}
+                      aria-label="Rendimiento XLM para accrue"
+                      disabled={!isAdminWallet || isSubmitting}
+                    />
+                    <span className="admin-unit">XLM</span>
+                  </div>
                   <button
                     type="button"
-                    className="icon-btn"
+                    className="btn btn-secondary"
+                    onClick={() => void handleAdminAccrue()}
+                    disabled={!isAdminWallet || isSubmitting}
+                  >
+                    Ejecutar accrue()
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => void handleTogglePause()}
+                    disabled={!isAdminWallet || isSubmitting}
+                  >
+                    {vaultState?.paused ? <Play size={13} /> : <Pause size={13} />}
+                    <span>{vaultState?.paused ? "Reanudar" : "Pausar"}</span>
+                  </button>
+                </div>
+
+                <div className="cli-row">
+                  <span>¿Probando desde terminal con Stellar CLI?</span>
+                  <button
+                    type="button"
+                    className="cli-copy-btn"
                     onClick={() => void handleCopy("cli", cliAccrueCommand)}
                   >
                     {copiedId === "cli" ? <Check size={12} /> : <Copy size={12} />}
-                    <span>{copiedId === "cli" ? "Copiado" : "Copiar"}</span>
+                    <span>
+                      {copiedId === "cli"
+                        ? "Comando copiado"
+                        : "Copiar accrue(5) CLI"}
+                    </span>
                   </button>
                 </div>
-                <code className="cli-code mono">{cliAccrueCommand}</code>
               </div>
             </div>
           </div>
         </section>
 
-        {/* Bottom Band: Contract Registry + On-Chain Event Feed */}
-        <section className="bottom-grid">
-          <div className="surface-panel">
-            <div className="panel-header">
-              <div>
+        {/* Compact Transparency Status Strip (First-Viewport Anchor) */}
+        <section className="status-strip" aria-label="Resumen de contratos y actividad">
+          <div className="status-strip-left">
+            <span>Registro de Contratos (Soroban):</span>
+            <button
+              type="button"
+              className="inline-copy mono"
+              onClick={() => void handleCopy("vault-bar", VAULT_CONTRACT_ID)}
+              title="Copiar ID del contrato Vault"
+            >
+              <span>Vault {shortenAddress(VAULT_CONTRACT_ID, 4, 5)}</span>
+              {copiedId === "vault-bar" ? <Check size={12} /> : <Copy size={12} />}
+            </button>
+            <span className="strip-sep">·</span>
+            <button
+              type="button"
+              className="inline-copy mono"
+              onClick={() => void handleCopy("inv-bar", INVESTOR_CONTRACT_ID)}
+              title="Copiar ID del contrato Inversor"
+            >
+              <span>Investor {shortenAddress(INVESTOR_CONTRACT_ID, 4, 5)}</span>
+              {copiedId === "inv-bar" ? <Check size={12} /> : <Copy size={12} />}
+            </button>
+          </div>
+
+          <div className="status-strip-right tabular">
+            <span className="status-dot" />
+            {latestEvent ? (
+              <>
+                <span>
+                  Reciente: <strong className="mono">{latestEvent.headline}</strong>
+                </span>
+                <span className="strip-sep">·</span>
+                <span className="mono">Bloque #{latestEvent.ledger}</span>
+                {latestEvent.txHash && (
+                  <>
+                    <span className="strip-sep">·</span>
+                    <a
+                      href={`https://stellar.expert/explorer/testnet/tx/${latestEvent.txHash}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Ver en StellarExpert <ExternalLink size={11} />
+                    </a>
+                  </>
+                )}
+              </>
+            ) : (
+              <span>Conectado a Stellar Soroban Testnet</span>
+            )}
+          </div>
+        </section>
+
+        {/* Detailed Contract Registry & On-Chain Event Feed */}
+        <section className="details-grid">
+          <div className="panel" id="contratos">
+            <div className="panel-head">
+              <div className="panel-title-group">
                 <h2 className="panel-title">Contratos en Stellar Testnet</h2>
-                <p className="panel-subtitle">
-                  Direcciones verificables y arquitectura cross-contract
-                </p>
+                <span className="code-chip">#[contractclient]</span>
               </div>
             </div>
 
@@ -957,66 +1077,64 @@ export default function App() {
               <div className="contract-links">
                 <button
                   type="button"
-                  className="icon-btn"
+                  className="mini-btn"
                   onClick={() => void handleCopy("vault", VAULT_CONTRACT_ID)}
                 >
-                  {copiedId === "vault" ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedId === "vault" ? <Check size={11} /> : <Copy size={11} />}
                   <span>{copiedId === "vault" ? "Copiado" : "ID"}</span>
                 </button>
                 <a
                   href={VAULT_EXPERT_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="icon-btn"
+                  className="mini-btn"
                 >
                   <span>Expert</span>
-                  <ExternalLink size={12} />
+                  <ExternalLink size={11} />
                 </a>
                 <a
                   href={VAULT_LAB_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="icon-btn"
+                  className="mini-btn"
                 >
                   <span>Lab</span>
-                  <ExternalLink size={12} />
+                  <ExternalLink size={11} />
                 </a>
               </div>
             </div>
 
             <div className="contract-row">
               <div>
-                <div className="contract-name">
-                  Contrato Inversor (#[contractclient] + try_)
-                </div>
+                <div className="contract-name">Contrato Inversor (try_*)</div>
                 <div className="contract-id mono">{INVESTOR_CONTRACT_ID}</div>
               </div>
               <div className="contract-links">
                 <button
                   type="button"
-                  className="icon-btn"
+                  className="mini-btn"
                   onClick={() => void handleCopy("investor", INVESTOR_CONTRACT_ID)}
                 >
-                  {copiedId === "investor" ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedId === "investor" ? <Check size={11} /> : <Copy size={11} />}
                   <span>{copiedId === "investor" ? "Copiado" : "ID"}</span>
                 </button>
                 <a
                   href={INVESTOR_EXPERT_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="icon-btn"
+                  className="mini-btn"
                 >
                   <span>Expert</span>
-                  <ExternalLink size={12} />
+                  <ExternalLink size={11} />
                 </a>
                 <a
                   href={INVESTOR_LAB_URL}
                   target="_blank"
                   rel="noreferrer"
-                  className="icon-btn"
+                  className="mini-btn"
                 >
                   <span>Lab</span>
-                  <ExternalLink size={12} />
+                  <ExternalLink size={11} />
                 </a>
               </div>
             </div>
@@ -1029,23 +1147,21 @@ export default function App() {
               <div className="contract-links">
                 <button
                   type="button"
-                  className="icon-btn"
+                  className="mini-btn"
                   onClick={() => void handleCopy("xlm", NATIVE_XLM_SAC_ID)}
                 >
-                  {copiedId === "xlm" ? <Check size={12} /> : <Copy size={12} />}
+                  {copiedId === "xlm" ? <Check size={11} /> : <Copy size={11} />}
                   <span>{copiedId === "xlm" ? "Copiado" : "ID"}</span>
                 </button>
               </div>
             </div>
           </div>
 
-          <div className="surface-panel">
-            <div className="panel-header">
-              <div>
+          <div className="panel" id="eventos">
+            <div className="panel-head">
+              <div className="panel-title-group">
                 <h2 className="panel-title">Eventos On-Chain Recientes</h2>
-                <p className="panel-subtitle">
-                  Indexados directo desde Soroban RPC (<span className="mono">#[contractevent]</span>)
-                </p>
+                <span className="code-chip">#[contractevent]</span>
               </div>
             </div>
 
@@ -1070,8 +1186,10 @@ export default function App() {
                           href={`https://stellar.expert/explorer/testnet/tx/${ev.txHash}`}
                           target="_blank"
                           rel="noreferrer"
+                          className="event-tx-link"
                         >
-                          tx ↗
+                          <span>tx</span>
+                          <ExternalLink size={11} />
                         </a>
                       )}
                     </div>

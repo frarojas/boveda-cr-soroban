@@ -1,0 +1,503 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-14T04:01:00Z",
+  "title": "Design System: Bóveda Pura Vida",
+  "extensions": {
+    "colorMeta": {
+      "pure-white": {
+        "role": "primary",
+        "displayName": "Pure White",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "oklch(18% 0.002 250)",
+          "oklch(30% 0.002 250)",
+          "oklch(44% 0.002 250)",
+          "oklch(58% 0.002 250)",
+          "oklch(72% 0.002 250)",
+          "oklch(84% 0.001 250)",
+          "oklch(93% 0.001 250)",
+          "oklch(100% 0 0)"
+        ]
+      },
+      "pure-white-hover": {
+        "role": "primary",
+        "displayName": "Pure White Hover",
+        "canonical": "#e6eaf0",
+        "tonalRamp": [
+          "oklch(16% 0.008 255)",
+          "oklch(28% 0.01 255)",
+          "oklch(42% 0.012 255)",
+          "oklch(56% 0.012 255)",
+          "oklch(70% 0.012 255)",
+          "oklch(82% 0.01 255)",
+          "oklch(92% 0.008 255)",
+          "oklch(96% 0.005 255)"
+        ]
+      },
+      "yield-emerald": {
+        "role": "secondary",
+        "displayName": "Yield Emerald",
+        "canonical": "#22c55e",
+        "tonalRamp": [
+          "oklch(18% 0.04 148)",
+          "oklch(30% 0.08 148)",
+          "oklch(44% 0.13 148)",
+          "oklch(58% 0.17 148)",
+          "oklch(72% 0.19 148)",
+          "oklch(81% 0.15 148)",
+          "oklch(90% 0.08 148)",
+          "oklch(96% 0.03 148)"
+        ]
+      },
+      "yield-emerald-bright": {
+        "role": "secondary",
+        "displayName": "Yield Emerald Bright",
+        "canonical": "#4ade80",
+        "tonalRamp": [
+          "oklch(18% 0.04 149)",
+          "oklch(31% 0.08 149)",
+          "oklch(46% 0.13 149)",
+          "oklch(62% 0.17 149)",
+          "oklch(76% 0.18 149)",
+          "oklch(84% 0.14 149)",
+          "oklch(91% 0.08 149)",
+          "oklch(96% 0.03 149)"
+        ]
+      },
+      "yield-emerald-tint": {
+        "role": "secondary",
+        "displayName": "Yield Emerald Tint",
+        "canonical": "rgba(34, 197, 94, 0.12)",
+        "tonalRamp": [
+          "oklch(16% 0.03 148)",
+          "oklch(24% 0.05 148)",
+          "oklch(36% 0.08 148)",
+          "oklch(50% 0.11 148)",
+          "oklch(64% 0.13 148)",
+          "oklch(76% 0.11 148)",
+          "oklch(88% 0.06 148)",
+          "oklch(95% 0.02 148)"
+        ]
+      },
+      "pause-amber": {
+        "role": "tertiary",
+        "displayName": "Pause Amber",
+        "canonical": "#f59e0b",
+        "tonalRamp": [
+          "oklch(18% 0.04 70)",
+          "oklch(30% 0.08 70)",
+          "oklch(45% 0.12 70)",
+          "oklch(60% 0.15 70)",
+          "oklch(75% 0.17 70)",
+          "oklch(84% 0.14 74)",
+          "oklch(91% 0.08 78)",
+          "oklch(96% 0.03 82)"
+        ]
+      },
+      "pause-amber-tint": {
+        "role": "tertiary",
+        "displayName": "Pause Amber Tint",
+        "canonical": "rgba(245, 158, 11, 0.12)",
+        "tonalRamp": [
+          "oklch(16% 0.03 70)",
+          "oklch(25% 0.05 70)",
+          "oklch(38% 0.08 70)",
+          "oklch(52% 0.11 70)",
+          "oklch(66% 0.13 72)",
+          "oklch(78% 0.11 75)",
+          "oklch(89% 0.06 78)",
+          "oklch(96% 0.02 82)"
+        ]
+      },
+      "alert-coral": {
+        "role": "tertiary",
+        "displayName": "Alert Coral",
+        "canonical": "#f87171",
+        "tonalRamp": [
+          "oklch(18% 0.04 22)",
+          "oklch(30% 0.09 22)",
+          "oklch(44% 0.14 22)",
+          "oklch(58% 0.18 22)",
+          "oklch(70% 0.17 22)",
+          "oklch(80% 0.12 22)",
+          "oklch(90% 0.06 22)",
+          "oklch(96% 0.02 22)"
+        ]
+      },
+      "alert-coral-tint": {
+        "role": "tertiary",
+        "displayName": "Alert Coral Tint",
+        "canonical": "rgba(239, 68, 68, 0.12)",
+        "tonalRamp": [
+          "oklch(16% 0.03 22)",
+          "oklch(25% 0.06 22)",
+          "oklch(38% 0.1 22)",
+          "oklch(52% 0.14 22)",
+          "oklch(66% 0.15 22)",
+          "oklch(78% 0.1 22)",
+          "oklch(89% 0.05 22)",
+          "oklch(96% 0.02 22)"
+        ]
+      },
+      "obsidian-ground": {
+        "role": "neutral",
+        "displayName": "Obsidian Ground",
+        "canonical": "#080a0e",
+        "tonalRamp": [
+          "oklch(14% 0.008 260)",
+          "oklch(22% 0.012 260)",
+          "oklch(34% 0.015 260)",
+          "oklch(48% 0.016 260)",
+          "oklch(62% 0.015 260)",
+          "oklch(76% 0.012 260)",
+          "oklch(88% 0.008 260)",
+          "oklch(96% 0.004 260)"
+        ]
+      },
+      "slate-surface": {
+        "role": "neutral",
+        "displayName": "Slate Surface",
+        "canonical": "#0f1218",
+        "tonalRamp": [
+          "oklch(16% 0.01 260)",
+          "oklch(24% 0.014 260)",
+          "oklch(36% 0.017 260)",
+          "oklch(50% 0.018 260)",
+          "oklch(64% 0.016 260)",
+          "oklch(78% 0.012 260)",
+          "oklch(89% 0.008 260)",
+          "oklch(96% 0.004 260)"
+        ]
+      },
+      "recessed-inset": {
+        "role": "neutral",
+        "displayName": "Recessed Inset",
+        "canonical": "#090c11",
+        "tonalRamp": [
+          "oklch(15% 0.009 260)",
+          "oklch(23% 0.013 260)",
+          "oklch(35% 0.016 260)",
+          "oklch(49% 0.017 260)",
+          "oklch(63% 0.015 260)",
+          "oklch(77% 0.012 260)",
+          "oklch(88% 0.008 260)",
+          "oklch(96% 0.004 260)"
+        ]
+      },
+      "elevated-slate": {
+        "role": "neutral",
+        "displayName": "Elevated Slate",
+        "canonical": "#151922",
+        "tonalRamp": [
+          "oklch(18% 0.014 262)",
+          "oklch(26% 0.017 262)",
+          "oklch(38% 0.02 262)",
+          "oklch(52% 0.02 262)",
+          "oklch(66% 0.018 262)",
+          "oklch(79% 0.013 262)",
+          "oklch(90% 0.008 262)",
+          "oklch(96% 0.004 262)"
+        ]
+      },
+      "hover-slate": {
+        "role": "neutral",
+        "displayName": "Hover Slate",
+        "canonical": "#1b202b",
+        "tonalRamp": [
+          "oklch(20% 0.016 262)",
+          "oklch(28% 0.019 262)",
+          "oklch(40% 0.021 262)",
+          "oklch(54% 0.021 262)",
+          "oklch(68% 0.018 262)",
+          "oklch(80% 0.014 262)",
+          "oklch(90% 0.008 262)",
+          "oklch(96% 0.004 262)"
+        ]
+      },
+      "crisp-ink": {
+        "role": "neutral",
+        "displayName": "Crisp Ink",
+        "canonical": "#f5f7fa",
+        "tonalRamp": [
+          "oklch(16% 0.008 255)",
+          "oklch(28% 0.01 255)",
+          "oklch(42% 0.012 255)",
+          "oklch(56% 0.012 255)",
+          "oklch(70% 0.01 255)",
+          "oklch(84% 0.008 255)",
+          "oklch(94% 0.005 255)",
+          "oklch(98% 0.003 255)"
+        ]
+      },
+      "cool-slate-ink": {
+        "role": "neutral",
+        "displayName": "Cool Slate Ink",
+        "canonical": "#a4aebc",
+        "tonalRamp": [
+          "oklch(17% 0.012 256)",
+          "oklch(29% 0.016 256)",
+          "oklch(43% 0.019 256)",
+          "oklch(57% 0.02 256)",
+          "oklch(72% 0.019 256)",
+          "oklch(83% 0.014 256)",
+          "oklch(92% 0.008 256)",
+          "oklch(96% 0.004 256)"
+        ]
+      },
+      "muted-steel-ink": {
+        "role": "neutral",
+        "displayName": "Muted Steel Ink",
+        "canonical": "#8792a3",
+        "tonalRamp": [
+          "oklch(17% 0.013 258)",
+          "oklch(29% 0.018 258)",
+          "oklch(43% 0.022 258)",
+          "oklch(57% 0.024 258)",
+          "oklch(66% 0.023 258)",
+          "oklch(79% 0.017 258)",
+          "oklch(90% 0.009 258)",
+          "oklch(96% 0.004 258)"
+        ]
+      },
+      "hairline-subtle": {
+        "role": "neutral",
+        "displayName": "Hairline Subtle",
+        "canonical": "#1c212b",
+        "tonalRamp": [
+          "oklch(18% 0.014 260)",
+          "oklch(26% 0.018 260)",
+          "oklch(38% 0.02 260)",
+          "oklch(52% 0.02 260)",
+          "oklch(66% 0.017 260)",
+          "oklch(79% 0.013 260)",
+          "oklch(89% 0.008 260)",
+          "oklch(96% 0.004 260)"
+        ]
+      },
+      "hairline-strong": {
+        "role": "neutral",
+        "displayName": "Hairline Strong",
+        "canonical": "#2b3240",
+        "tonalRamp": [
+          "oklch(19% 0.016 262)",
+          "oklch(31% 0.022 262)",
+          "oklch(44% 0.024 262)",
+          "oklch(57% 0.023 262)",
+          "oklch(70% 0.019 262)",
+          "oklch(82% 0.014 262)",
+          "oklch(91% 0.008 262)",
+          "oklch(96% 0.004 262)"
+        ]
+      },
+      "hairline-active": {
+        "role": "neutral",
+        "displayName": "Hairline Active",
+        "canonical": "#e2e8f0",
+        "tonalRamp": [
+          "oklch(18% 0.01 252)",
+          "oklch(30% 0.012 252)",
+          "oklch(44% 0.014 252)",
+          "oklch(58% 0.014 252)",
+          "oklch(72% 0.013 252)",
+          "oklch(84% 0.011 252)",
+          "oklch(92% 0.009 252)",
+          "oklch(97% 0.004 252)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display Balance",
+        "purpose": "Primary investor position value hero (32px desktop, 28px mobile) with tabular numerals."
+      },
+      "headline": {
+        "displayName": "KPI Headline",
+        "purpose": "Four-column vault KPI strip figures (24px desktop, 19px mobile) and numeric trade input (28px)."
+      },
+      "title": {
+        "displayName": "Panel & Brand Title",
+        "purpose": "Card headings (15px) and topbar product wordmark (15.5px)."
+      },
+      "body": {
+        "displayName": "Body & Ledger Row",
+        "purpose": "Document baseline (14.5px), navigation links, breakdown rows, and contract/event entries (13px–13.5px)."
+      },
+      "label": {
+        "displayName": "Metadata & Label",
+        "purpose": "KPI labels, helper captions, timestamps, simulator prompts, and chart stage labels (12px–12.5px)."
+      },
+      "mono": {
+        "displayName": "Protocol Mono",
+        "purpose": "Stellar addresses, Soroban contract IDs, Rust symbols, runtime badges, and ledger numbers (11.5px–12.5px)."
+      }
+    },
+    "shadows": [],
+    "motion": [
+      {
+        "name": "transition-interactive",
+        "value": "140ms ease",
+        "purpose": "Default hover and active transition for color, background-color, and border-color on buttons, links, tabs, chips, and inputs."
+      },
+      {
+        "name": "transition-press",
+        "value": "120ms ease",
+        "purpose": "Subtle transform response on button interaction."
+      },
+      {
+        "name": "transition-chart",
+        "value": "320ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Smooth deceleration curve for YieldCurveChart SVG trajectories, gradient area, and node highlights; disabled under prefers-reduced-motion: reduce."
+      },
+      {
+        "name": "scroll-behavior",
+        "value": "smooth",
+        "purpose": "Smooth in-page scroll between Panel, Simulador, Contratos, and Eventos anchors."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "mobile",
+        "value": "600px"
+      },
+      {
+        "name": "tablet",
+        "value": "1020px"
+      },
+      {
+        "name": "container-max",
+        "value": "1240px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast pure-white primary action for wallet connection and vault deposit/withdraw submission.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\"><svg width=\"14\" height=\"14\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1\"/><path d=\"M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4\"/></svg><span>Conectar Wallet</span></button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: var(--radius-sm, 7px); border: 1px solid transparent; background: var(--accent-white, #ffffff); color: var(--ink-inverse, #080a0e); font-family: var(--font-sans, \"Manrope\", sans-serif); font-size: 13px; font-weight: 700; padding: 7px 13px; cursor: pointer; transition: background-color 140ms ease, transform 120ms ease; } .ds-btn-primary:hover { background: var(--accent-white-hover, #e6eaf0); } .ds-btn-primary:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.78); outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Elevated slate action used for admin accrue(), vault pause toggles, and account inspector queries.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">Ejecutar accrue()</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: var(--radius-sm, 7px); border: 1px solid var(--border-strong, #2b3240); background: var(--bg-elevated, #151922); color: var(--ink-primary, #f5f7fa); font-family: var(--font-sans, \"Manrope\", sans-serif); font-size: 13px; font-weight: 600; padding: 7px 13px; cursor: pointer; transition: background-color 140ms ease, border-color 140ms ease; } .ds-btn-secondary:hover { background: var(--bg-hover, #1b202b); border-color: #3c4658; } .ds-btn-secondary:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.78); outline-offset: 2px; }"
+    },
+    {
+      "name": "Segmented Mode Switch",
+      "kind": "nav",
+      "refersTo": "tab-rail",
+      "description": "Recessed two-option rail switching between Invertir XLM and Retirar Shares with a pure-white active face.",
+      "html": "<div class=\"ds-trade-tabs\" role=\"tablist\"><button type=\"button\" role=\"tab\" aria-selected=\"true\" class=\"ds-trade-tab ds-trade-tab--active\">Invertir XLM</button><button type=\"button\" role=\"tab\" aria-selected=\"false\" class=\"ds-trade-tab\">Retirar Shares</button></div>",
+      "css": ".ds-trade-tabs { display: grid; grid-template-columns: 1fr 1fr; background: var(--bg-inset, #090c11); border: 1px solid var(--border-subtle, #1c212b); border-radius: 8px; padding: 3px; width: 320px; max-width: 100%; } .ds-trade-tab { border: none; background: transparent; color: var(--ink-secondary, #a4aebc); font-family: var(--font-sans, \"Manrope\", sans-serif); font-size: 13.5px; font-weight: 600; padding: 9px 12px; border-radius: 6px; cursor: pointer; transition: background-color 140ms ease, color 140ms ease; } .ds-trade-tab:hover:not(.ds-trade-tab--active) { color: var(--ink-primary, #f5f7fa); } .ds-trade-tab--active { background: var(--accent-white, #ffffff); color: var(--ink-inverse, #080a0e); font-weight: 700; } .ds-trade-tab:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.78); outline-offset: 2px; }"
+    },
+    {
+      "name": "Recessed Amount Input",
+      "kind": "input",
+      "refersTo": "input-amount",
+      "description": "Carved obsidian-inset numeric input well with large tabular typography, unit badge, and availability hint.",
+      "html": "<div class=\"ds-input-box\"><div class=\"ds-input-top\"><input type=\"number\" class=\"ds-amount-input\" value=\"100.00\" aria-label=\"Monto en XLM a invertir\" /><span class=\"ds-amount-unit\">XLM</span></div><div class=\"ds-input-balance\">Disponible: 9,895.00 XLM</div></div>",
+      "css": ".ds-input-box { background: var(--bg-inset, #090c11); border: 1px solid var(--border-subtle, #1c212b); border-radius: 9px; padding: 14px 16px 12px; width: 320px; max-width: 100%; transition: border-color 140ms ease; } .ds-input-box:focus-within { border-color: var(--border-strong, #2b3240); outline: 2px solid rgba(255, 255, 255, 0.72); outline-offset: 2px; } .ds-input-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .ds-amount-input { width: 100%; min-width: 0; border: none; background: transparent; color: var(--ink-primary, #f5f7fa); font-family: var(--font-sans, \"Manrope\", sans-serif); font-variant-numeric: tabular-nums; font-size: 28px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.15; padding: 0; caret-color: var(--accent-emerald, #22c55e); } .ds-amount-input:focus { outline: none; } .ds-amount-unit { font-family: var(--font-sans, \"Manrope\", sans-serif); font-size: 13.5px; font-weight: 600; color: var(--ink-secondary, #a4aebc); } .ds-input-balance { margin-top: 6px; font-family: var(--font-sans, \"Manrope\", sans-serif); font-variant-numeric: tabular-nums; font-size: 12px; color: var(--ink-muted, #8792a3); }"
+    },
+    {
+      "name": "Simulator Preset Chips",
+      "kind": "chip",
+      "refersTo": "chip-simulator",
+      "description": "Gas-free accrue(yield) preset selectors with high-contrast hairline active framing.",
+      "html": "<div class=\"ds-sim-chips\" role=\"group\" aria-label=\"Monto de accrue a simular\"><button type=\"button\" class=\"ds-sim-chip\">+1 XLM</button><button type=\"button\" class=\"ds-sim-chip ds-sim-chip--active\">+5 XLM</button><button type=\"button\" class=\"ds-sim-chip\">+10 XLM</button><button type=\"button\" class=\"ds-sim-chip\">+25 XLM</button></div>",
+      "css": ".ds-sim-chips { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .ds-sim-chip { padding: 5px 10px; border-radius: 6px; border: 1px solid var(--border-subtle, #1c212b); background: var(--bg-inset, #090c11); color: var(--ink-secondary, #a4aebc); font-family: var(--font-sans, \"Manrope\", sans-serif); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 600; cursor: pointer; transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease; } .ds-sim-chip:hover { border-color: var(--border-strong, #2b3240); color: var(--ink-primary, #f5f7fa); } .ds-sim-chip--active { border-color: var(--border-active, #e2e8f0); background: var(--bg-elevated, #151922); color: var(--ink-primary, #f5f7fa); } .ds-sim-chip:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.78); outline-offset: 2px; }"
+    },
+    {
+      "name": "Profit Delta & Code Badges",
+      "kind": "chip",
+      "refersTo": "pill-profit",
+      "description": "Earned emerald profit delta pill paired with a monospace Soroban symbol chip and live Testnet badge.",
+      "html": "<div class=\"ds-badge-row\"><span class=\"ds-profit-pill\">+5.00 XLM (+5.00%)</span><span class=\"ds-code-chip\">get_position()</span><span class=\"ds-meta-pill\"><span class=\"ds-status-dot\"></span>Testnet</span></div>",
+      "css": ".ds-badge-row { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; } .ds-profit-pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 6px; background: var(--bg-emerald-tint, rgba(34, 197, 94, 0.12)); border: 1px solid rgba(34, 197, 94, 0.25); color: var(--accent-emerald-bright, #4ade80); font-family: var(--font-sans, \"Manrope\", sans-serif); font-variant-numeric: tabular-nums; font-size: 12.5px; font-weight: 600; } .ds-code-chip { font-family: var(--font-mono, \"JetBrains Mono\", monospace); font-size: 11.5px; padding: 2px 8px; border-radius: 5px; background: var(--bg-elevated, #151922); border: 1px solid var(--border-subtle, #1c212b); color: var(--ink-secondary, #a4aebc); } .ds-meta-pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 8px; border-radius: 5px; background: var(--bg-surface, #0f1218); border: 1px solid var(--border-subtle, #1c212b); color: var(--ink-secondary, #a4aebc); font-family: var(--font-sans, \"Manrope\", sans-serif); font-size: 11.5px; font-weight: 500; } .ds-status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-emerald, #22c55e); display: inline-block; }"
+    },
+    {
+      "name": "Unified KPI Strip",
+      "kind": "card",
+      "refersTo": "panel",
+      "description": "Flat hairline-divided horizontal metric container anchoring live Soroban Testnet vault rates above the fold.",
+      "html": "<div class=\"ds-kpi-strip\"><div class=\"ds-kpi-cell\"><span class=\"ds-kpi-label\">Precio por Share</span><span class=\"ds-kpi-value\">1.0500 XLM</span><span class=\"ds-kpi-sub\">+5.00% sobre 1.0000</span></div><div class=\"ds-kpi-cell\"><span class=\"ds-kpi-label\">Rendimiento Acumulado</span><span class=\"ds-kpi-value ds-kpi-value--emerald\">+5.00 XLM</span><span class=\"ds-kpi-sub ds-kpi-sub--emerald\">+5.00% · 1 inversor</span></div></div>",
+      "css": ".ds-kpi-strip { background: var(--bg-surface, #0f1218); border: 1px solid var(--border-subtle, #1c212b); border-radius: var(--radius-md, 11px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: hidden; width: 460px; max-width: 100%; font-family: var(--font-sans, \"Manrope\", sans-serif); } .ds-kpi-cell { padding: 18px 22px; border-right: 1px solid var(--border-subtle, #1c212b); display: flex; flex-direction: column; gap: 4px; } .ds-kpi-cell:last-child { border-right: none; } .ds-kpi-label { font-size: 12.5px; font-weight: 500; color: var(--ink-secondary, #a4aebc); } .ds-kpi-value { font-size: 24px; font-weight: 700; letter-spacing: -0.025em; line-height: 1.2; color: var(--ink-primary, #f5f7fa); font-variant-numeric: tabular-nums; } .ds-kpi-value--emerald { color: var(--accent-emerald, #22c55e); } .ds-kpi-sub { font-size: 12px; color: var(--ink-muted, #8792a3); font-variant-numeric: tabular-nums; } .ds-kpi-sub--emerald { color: var(--accent-emerald, #22c55e); }"
+    },
+    {
+      "name": "Interactive Yield Curve",
+      "kind": "custom",
+      "refersTo": "panel",
+      "description": "Signature three-stage SVG share-price trajectory with solid white realized line, dashed emerald projection, and stage buttons.",
+      "html": "<div class=\"ds-chart-card\"><svg class=\"ds-chart-svg\" viewBox=\"0 0 360 110\" role=\"img\" aria-label=\"Curva de rendimiento\"><defs><linearGradient id=\"ds-area-grad\" x1=\"0\" y1=\"0\" x2=\"0\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#22c55e\" stop-opacity=\"0.16\"/><stop offset=\"100%\" stop-color=\"#22c55e\" stop-opacity=\"0\"/></linearGradient></defs><line x1=\"10\" y1=\"28\" x2=\"346\" y2=\"28\" stroke=\"#1b2029\" stroke-width=\"1\"/><line x1=\"10\" y1=\"60\" x2=\"346\" y2=\"60\" stroke=\"#1b2029\" stroke-width=\"1\"/><line x1=\"10\" y1=\"92\" x2=\"346\" y2=\"92\" stroke=\"#1b2029\" stroke-width=\"1\"/><path d=\"M 10 96 L 10 92 L 172 60 L 172 96 Z\" fill=\"url(#ds-area-grad)\"/><line x1=\"10\" y1=\"92\" x2=\"172\" y2=\"60\" stroke=\"#f8fafc\" stroke-width=\"2\" stroke-linecap=\"round\"/><line x1=\"172\" y1=\"60\" x2=\"346\" y2=\"28\" stroke=\"#22c55e\" stroke-width=\"2\" stroke-dasharray=\"3 4\" stroke-linecap=\"round\"/><circle cx=\"10\" cy=\"92\" r=\"3\" fill=\"#8792a3\"/><circle cx=\"172\" cy=\"60\" r=\"7.5\" fill=\"#22c55e\" fill-opacity=\"0.2\"/><circle cx=\"172\" cy=\"60\" r=\"4\" fill=\"#ffffff\"/><circle cx=\"346\" cy=\"28\" r=\"4.5\" fill=\"#0f1218\" stroke=\"#22c55e\" stroke-width=\"2\"/></svg><div class=\"ds-stage-bar\"><button type=\"button\" class=\"ds-stage-btn\">Depósito</button><button type=\"button\" class=\"ds-stage-btn\">Actual</button><button type=\"button\" class=\"ds-stage-btn ds-stage-btn--active\">Simulado (+5)</button></div></div>",
+      "css": ".ds-chart-card { background: var(--bg-surface, #0f1218); border: 1px solid var(--border-subtle, #1c212b); border-radius: var(--radius-md, 11px); padding: 14px 16px; width: 380px; max-width: 100%; } .ds-chart-svg { width: 100%; height: auto; display: block; } .ds-stage-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 8px; } .ds-stage-btn { background: transparent; border: 1px solid transparent; border-radius: 6px; padding: 5px 8px; color: var(--ink-muted, #8792a3); font-family: var(--font-sans, \"Manrope\", sans-serif); font-variant-numeric: tabular-nums; font-size: 12px; font-weight: 500; cursor: pointer; text-align: left; transition: border-color 140ms ease, color 140ms ease, background-color 140ms ease; } .ds-stage-btn:hover, .ds-stage-btn--active { color: var(--ink-primary, #f5f7fa); background: var(--bg-inset, #090c11); border-color: var(--border-subtle, #1c212b); } .ds-stage-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.78); outline-offset: 2px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Obsidian Clearinghouse",
+    "overview": "Bóveda Pura Vida is a dark-mode institutional fintech workstation engineered for verifiable Soroban cross-contract treasury operations. Rather than decorating financial mechanics with marketing gradients, ambient glows, or warm retail themes, the interface treats live Testnet balances, share-price trajectories, and contract addresses as precision instruments arranged on quiet, flat obsidian surfaces separated by razor-sharp `1px` hairlines.\n\nEvery surface, type step, and accent earns its place through operational clarity. High-contrast pure white owns primary calls to action and active mode switches, while emerald is withheld exclusively for positive yield, realized profit, live network state, and the projected `accrue()` segment of the yield curve. The visual density stays calm and scannable so reviewers and operators can read vault metrics, simulate share-price jumps, execute transactions, and inspect on-chain events without visual fatigue.\n\nThe system deliberately rejects warm cream-and-green generic DeFi templates, retro printed-ledger aesthetics, glassmorphic cards, and neon drop shadows in favor of the restrained, crisp craft associated with modern dark financial terminals.",
+    "keyCharacteristics": [
+      "Flat three-tier dark slate luminance hierarchy framed by `1px` structural hairlines and zero drop shadows.",
+      "Pure-white monochrome primary actions paired with strictly earned emerald for positive yield and live state.",
+      "Self-hosted `Manrope` UI typography paired with `JetBrains Mono` strictly for tabular contract IDs, function names, and ledger metadata.",
+      "Interactive three-stage yield curve (`Depósito → Actual → Simulado`) that animates smoothly on simulator input and degrades cleanly to stage cards on narrow screens.",
+      "High-contrast dark-mode legibility throughout, exceeding WCAG AA (`≥4.5:1`) on muted metadata and AAA (`≥7:1`) on primary inks and yield figures."
+    ],
+    "rules": [
+      {
+        "name": "The Earned Emerald Rule",
+        "body": "Never use emerald for generic buttons, navigation highlights, or decorative chrome. Emerald appears only when communicating live network health, positive realized yield, or simulated yield projection.",
+        "section": "colors"
+      },
+      {
+        "name": "The Monochrome Action Rule",
+        "body": "Primary user actions and active segmented modes use Pure White (`#ffffff`) with Obsidian Ground (`#080a0e`) ink so interactive intent stands apart immediately from financial-state colors.",
+        "section": "colors"
+      },
+      {
+        "name": "The High-Contrast Ledger Rule",
+        "body": "Every readable text role must hold at least WCAG AA (`4.5:1`) against its dark container (`Muted Steel Ink` at `~5.8:1`), while primary figures, labels, and emerald deltas maintain AAA (`≥7:1`).",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Lock Rule",
+        "body": "Apply `font-variant-numeric: tabular-nums` to every balance, share count, percentage, price, input field, SVG chart annotation, and ledger number so live Testnet refreshes and simulator switches never jitter horizontally.",
+        "section": "typography"
+      },
+      {
+        "name": "The Mono Boundary Rule",
+        "body": "Reserve `JetBrains Mono` strictly for machine-readable protocol artifacts (Stellar addresses, contract IDs, Soroban functions, Rust attributes, ledger numbers, and runtime versions). Never use monospace for section headings, card titles, or narrative explanations.",
+        "section": "typography"
+      },
+      {
+        "name": "The Flat Hairline Rule",
+        "body": "Surfaces stay completely flat with zero drop shadows or neon glows. Separate tiers using `1px` borders (`#1c212b` at rest, `#2b3240` on emphasis/hover) and controlled dark-slate luminance steps.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Recessed Well Rule",
+        "body": "Interactive entry containers (amount inputs, segmented tab rails, quick presets, and simulator chips) sit darker (`#090c11`) than the card holding them (`#0f1218`) so editable zones read immediately as carved slots.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do preserve the flat three-tier dark surface hierarchy (`#080a0e` ground, `#0f1218` surface, `#090c11` recessed inset) separated by crisp `1px` hairlines (`#1c212b` / `#2b3240`).",
+      "Do use Pure White (`#ffffff`) with Obsidian Ground (`#080a0e`) ink for primary calls to action and active segmented tabs so interactive actions stay visually distinct from yield state.",
+      "Do reserve Yield Emerald (`#22c55e` / `#4ade80`) strictly for live network status, realized profit, accrued yield metrics, and simulated `accrue()` projections.",
+      "Do apply `font-variant-numeric: tabular-nums` to all numeric balances, share prices, percentages, inputs, chart readouts, and ledger numbers.",
+      "Do confine `JetBrains Mono` to addresses, contract IDs, Soroban function signatures, Rust attributes, ledger numbers, and runtime badges while keeping UI copy and headings in `Manrope`.",
+      "Do pair SVG chart annotations with responsive HTML stage controls so narrow mobile screens keep every price readout legible without shrinking SVG text.",
+      "Do respect `@media (prefers-reduced-motion: reduce)` on all chart and state animations and preserve visible `2px` white `:focus-visible` / `:focus-within` rings on every interactive element."
+    ],
+    "donts": [
+      "Don't add drop shadows (`box-shadow`), glowing neon card borders, or multi-color marketing gradients to panels or buttons.",
+      "Don't color primary buttons, navigation tabs, or neutral chrome in emerald—green loses its financial meaning if it stops signaling positive yield.",
+      "Don't break the unified 4-column hairline KPI strip into disconnected floating cards with inconsistent padding or radii.",
+      "Don't use warm parchment/cream palettes, retro paper textures, or generic retail crypto aesthetics that contradict the obsidian clearinghouse identity.",
+      "Don't drop supporting metadata or chart axis labels below WCAG AA (`4.5:1`) contrast against `#0f1218` or `#090c11`.",
+      "Don't use monospace fonts for prose headings, marketing taglines, or body descriptions."
+    ]
+  }
+}
