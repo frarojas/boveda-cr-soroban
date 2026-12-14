@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Bóveda Pura Vida">
+  <rect width="64" height="64" rx="14" fill="#0f513c" />
+  <rect x="12" y="14" width="40" height="36" rx="7" fill="none" stroke="#faf8f4" stroke-width="3.2" />
+  <circle cx="32" cy="32" r="9" fill="none" stroke="#d9f99d" stroke-width="3.2" />
+  <path d="M32 23 v4 M32 37 v4 M23 32 h4 M37 32 h4" stroke="#faf8f4" stroke-width="2.6" stroke-linecap="round" />
+</svg>

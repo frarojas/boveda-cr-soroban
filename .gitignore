@@ -1,0 +1,9 @@
+target/
+node_modules/
+frontend/dist/
+frontend/.vite/
+test_snapshots/
+.DS_Store
+*.wasm
+.env
+.env.local
