@@ -213,7 +213,7 @@ impl BovedaVaultContract {
         let token_addr = read_token(&env);
         token::Client::new(&env, &token_addr).transfer(
             &from,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &amount,
         );
 
@@ -330,7 +330,7 @@ impl BovedaVaultContract {
         let token_addr = read_token(&env);
         token::Client::new(&env, &token_addr).transfer(
             &admin,
-            &env.current_contract_address(),
+            env.current_contract_address(),
             &yield_amount,
         );
 
