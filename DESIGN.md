@@ -1,34 +1,34 @@
 ---
 name: Bóveda Pura Vida
-description: Dark-mode Soroban DeFi vault and cross-contract yield workstation built on flat obsidian surfaces, hairline dividers, white primary actions, and earned emerald yield cues.
+description: Dark-mode architectural two-plane Soroban DeFi vault and cross-contract yield desk built on deep slate canvas, docked order rail, hairline dividers, crisp alabaster primary actions, and mineral jade yield cues.
 colors:
-  pure-white: "#ffffff"
-  pure-white-hover: "#e6eaf0"
-  yield-emerald: "#22c55e"
-  yield-emerald-bright: "#4ade80"
-  yield-emerald-tint: "rgba(34, 197, 94, 0.12)"
-  pause-amber: "#f59e0b"
-  pause-amber-tint: "rgba(245, 158, 11, 0.12)"
-  alert-coral: "#f87171"
-  alert-coral-tint: "rgba(239, 68, 68, 0.12)"
-  obsidian-ground: "#080a0e"
-  slate-surface: "#0f1218"
-  recessed-inset: "#090c11"
-  elevated-slate: "#151922"
-  hover-slate: "#1b202b"
-  crisp-ink: "#f5f7fa"
+  pure-white: "#f2f4f7"
+  pure-white-hover: "#dde2ea"
+  yield-emerald: "#28b873"
+  yield-emerald-bright: "#4fd190"
+  yield-emerald-tint: "rgba(40, 184, 115, 0.12)"
+  pause-amber: "#e09f3e"
+  pause-amber-tint: "rgba(224, 159, 62, 0.13)"
+  alert-coral: "#f07171"
+  alert-coral-tint: "rgba(240, 113, 113, 0.12)"
+  obsidian-ground: "#0b0d10"
+  slate-surface: "#101318"
+  recessed-inset: "#090b0e"
+  elevated-slate: "#101318"
+  hover-slate: "#171b23"
+  crisp-ink: "#f2f4f7"
   cool-slate-ink: "#a4aebc"
   muted-steel-ink: "#8792a3"
-  hairline-subtle: "#1c212b"
-  hairline-strong: "#2b3240"
-  hairline-active: "#e2e8f0"
+  hairline-subtle: "#1f242e"
+  hairline-strong: "#2f3746"
+  hairline-active: "#f2f4f7"
 typography:
   display:
     fontFamily: '"Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'
-    fontSize: "32px"
+    fontSize: "46px"
     fontWeight: 700
-    lineHeight: 1.1
-    letterSpacing: "-0.03em"
+    lineHeight: 1.04
+    letterSpacing: "-0.035em"
     fontFeature: '"tnum" 1'
   headline:
     fontFamily: '"Manrope", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif'

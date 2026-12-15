@@ -1,30 +1,36 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import {
+  DEMO_ADMIN_ADDRESS,
+  INITIAL_TESTNET_EVENTS,
+  INITIAL_TESTNET_POSITION,
+  INITIAL_TESTNET_VAULT_STATE,
   PRICE_SCALE,
   STROOPS_PER_XLM,
+  buildPriceHistory,
   formatApyPercent,
   formatSharePrice,
   formatXlm,
+  isValidStellarAddress,
   previewDepositShares,
   previewWithdrawAssets,
   shortenAddress,
   simulateAccrueImpact,
   stroopsToXlm,
+  validateTradeInput,
   xlmToStroops,
+  type VaultActivityEvent,
 } from "../src/lib/bovedaMeta.ts";
 
-describe("bovedaMeta math & formatting", () => {
+describe("bovedaMeta vault math & previews", () => {
   it("matches exact prompt example: 100 XLM -> 100 shares @ 1.00 -> accrue(5) -> 1.05 -> 105 XLM", () => {
     const deposit = xlmToStroops(100);
     assert.equal(deposit, 1_000_000_000n);
 
-    // First deposit mints 1:1 shares at price 1.0000
     const shares = previewDepositShares(deposit, 0n, 0n);
     assert.equal(shares, 1_000_000_000n);
     assert.equal(formatSharePrice(BigInt(PRICE_SCALE)), "1.0000");
 
-    // Admin calls accrue(5 XLM)
     const yieldAmount = xlmToStroops(5);
     const sim = simulateAccrueImpact(shares, deposit, shares, yieldAmount);
     assert.equal(sim.nextPriceScaled, 10_500_000n);
@@ -32,33 +38,288 @@ describe("bovedaMeta math & formatting", () => {
     assert.equal(sim.nextUserValue, 1_050_000_000n);
     assert.equal(sim.userDelta, 50_000_000n);
 
-    // Full withdrawal returns 105 XLM
     const redeemed = previewWithdrawAssets(shares, deposit + yieldAmount, shares);
     assert.equal(redeemed, 1_050_000_000n);
     assert.equal(stroopsToXlm(redeemed), 105);
   });
 
-  it("computes fair shares for a second depositor after accrue", () => {
-    // Vault has 105 XLM and 100 shares (price = 1.05)
+  it("computes fair shares for subsequent depositors after accrue", () => {
     const totalAssets = xlmToStroops(105);
     const totalShares = xlmToStroops(100);
-    // Second user deposits 105 XLM -> gets 100 shares
     const sharesBob = previewDepositShares(xlmToStroops(105), totalAssets, totalShares);
     assert.equal(sharesBob, xlmToStroops(100));
+
+    // 100 XLM deposited at 1.05 yields floor(100 / 1.05) = 95.2380952 shares
+    const sharesCarol = previewDepositShares(xlmToStroops(100), totalAssets, totalShares);
+    assert.equal(sharesCarol, 952_380_952n);
   });
 
-  it("validates xlmToStroops input bounds and formats APY & addresses", () => {
+  it("handles dust deposits and zero/negative edge cases safely in previews", () => {
+    assert.equal(previewDepositShares(0n, 100n, 100n), 0n);
+    assert.equal(previewDepositShares(-5n, 100n, 100n), 0n);
+    // 1 stroop at 2.00 XLM/share rounds down to 0 shares
+    assert.equal(previewDepositShares(1n, xlmToStroops(200), xlmToStroops(100)), 0n);
+
+    assert.equal(previewWithdrawAssets(0n, 100n, 100n), 0n);
+    assert.equal(previewWithdrawAssets(-1n, 100n, 100n), 0n);
+    assert.equal(previewWithdrawAssets(100n, 100n, 0n), 0n);
+    assert.equal(previewWithdrawAssets(100n, 0n, 100n), 0n);
+  });
+
+  it("simulates accrue safely for empty vaults, zero-share users, and chained yields", () => {
+    // Empty vault stays at 1.0000
+    const emptySim = simulateAccrueImpact(0n, 0n, 0n, xlmToStroops(5));
+    assert.equal(emptySim.nextPriceScaled, BigInt(PRICE_SCALE));
+    assert.equal(emptySim.nextUserValue, 0n);
+    assert.equal(emptySim.userDelta, 0n);
+
+    // Non-empty vault where inspected user has 0 shares -> price rises, userDelta stays 0
+    const zeroUserSim = simulateAccrueImpact(
+      0n,
+      xlmToStroops(105),
+      xlmToStroops(100),
+      xlmToStroops(5)
+    );
+    assert.equal(zeroUserSim.nextPriceScaled, 11_000_000n);
+    assert.equal(zeroUserSim.nextUserValue, 0n);
+    assert.equal(zeroUserSim.userDelta, 0n);
+
+    // Zero yield leaves values unchanged
+    const zeroYield = simulateAccrueImpact(
+      xlmToStroops(100),
+      xlmToStroops(105),
+      xlmToStroops(100),
+      0n
+    );
+    assert.equal(zeroYield.nextPriceScaled, 10_500_000n);
+    assert.equal(zeroYield.userDelta, 0n);
+
+    // Larger accrue (+25 XLM on 105/100 -> 1.3000 XLM/share, user gains +25 XLM)
+    const bigYield = simulateAccrueImpact(
+      xlmToStroops(100),
+      xlmToStroops(105),
+      xlmToStroops(100),
+      xlmToStroops(25)
+    );
+    assert.equal(bigYield.nextPriceScaled, 13_000_000n);
+    assert.equal(bigYield.nextUserValue, xlmToStroops(130));
+    assert.equal(bigYield.userDelta, xlmToStroops(25));
+  });
+
+  it("validates xlmToStroops bounds and formatting helpers", () => {
     assert.throws(() => xlmToStroops(0));
     assert.throws(() => xlmToStroops(-5));
     assert.throws(() => xlmToStroops(Number.NaN));
+    assert.throws(() => xlmToStroops(Number.POSITIVE_INFINITY));
 
     assert.equal(STROOPS_PER_XLM, 10_000_000);
+    assert.equal(formatApyPercent(0), "0.00%");
     assert.equal(formatApyPercent(6000), "60.00%");
     assert.equal(formatApyPercent(1250), "12.50%");
     assert.equal(formatXlm(1_050_000_000n), "105.00");
+    assert.equal(formatXlm(100_000_000_000n), "10,000.00");
+    assert.equal(formatXlm(952_380_952n, 4), "95.2381");
     assert.equal(
       shortenAddress("CA7TZBZOJQSYHAUGBGE6EIXMCWCL7PVBP3CDUOIOQ6FFQ2YEEOAVSTGJ", 6, 5),
       "CA7TZB…VSTGJ"
     );
+    assert.equal(shortenAddress("SHORT", 6, 5), "SHORT");
+  });
+
+  it("validates Stellar public addresses cleanly", () => {
+    assert.equal(isValidStellarAddress(DEMO_ADMIN_ADDRESS), true);
+    assert.equal(isValidStellarAddress(`  ${DEMO_ADMIN_ADDRESS}  `), true);
+    assert.equal(isValidStellarAddress("CA7TZBZOJQSYHAUGBGE6EIXMCWCL7PVBP3CDUOIOQ6FFQ2YEEOAVSTGJ"), false);
+    assert.equal(isValidStellarAddress("GSHORT"), false);
+    assert.equal(isValidStellarAddress(""), false);
+  });
+
+  it("keeps verified initial Testnet snapshot internally consistent", () => {
+    assert.equal(INITIAL_TESTNET_VAULT_STATE.price_per_share, 10_500_000n);
+    assert.equal(INITIAL_TESTNET_POSITION.current_value, 1_050_000_000n);
+    assert.equal(INITIAL_TESTNET_POSITION.profit, 50_000_000n);
+    assert.equal(INITIAL_TESTNET_EVENTS[0].priceAfterScaled, 10_500_000n);
+  });
+});
+
+describe("buildPriceHistory for live YieldCurveChart", () => {
+  it("returns base -> actual when there are no accrue events", () => {
+    const pts = buildPriceHistory([], 10_500_000n);
+    assert.equal(pts.length, 2);
+    assert.equal(pts[0].priceScaled, 10_000_000n);
+    assert.equal(pts[1].priceScaled, 10_500_000n);
+    assert.equal(pts[1].label, "Actual");
+  });
+
+  it("sorts multiple accrue events chronologically and deduplicates same-ledger points", () => {
+    const events: VaultActivityEvent[] = [
+      {
+        id: "e3",
+        ledger: 300,
+        source: "vault",
+        kind: "accrue",
+        headline: "accrue(+10.00 XLM)",
+        detail: "",
+        priceAfterScaled: 12_000_000n,
+      },
+      {
+        id: "e1",
+        ledger: 100,
+        source: "vault",
+        kind: "accrue",
+        headline: "accrue(+5.00 XLM)",
+        detail: "",
+        priceAfterScaled: 10_500_000n,
+      },
+      {
+        id: "e1-dup",
+        ledger: 100,
+        source: "vault",
+        kind: "accrue",
+        headline: "accrue(+5.00 XLM)",
+        detail: "",
+        priceAfterScaled: 10_500_000n,
+      },
+      {
+        id: "e2",
+        ledger: 200,
+        source: "vault",
+        kind: "accrue",
+        headline: "accrue(+5.00 XLM)",
+        detail: "",
+        priceAfterScaled: 11_000_000n,
+      },
+      {
+        id: "inv",
+        ledger: 150,
+        source: "investor",
+        kind: "invest",
+        headline: "invest",
+        detail: "",
+      },
+    ];
+
+    const pts = buildPriceHistory(events, 12_000_000n);
+    assert.deepEqual(
+      pts.map((p) => p.priceScaled),
+      [10_000_000n, 10_500_000n, 11_000_000n, 12_000_000n]
+    );
+    assert.equal(pts[pts.length - 1].label, "Actual");
+  });
+
+  it("appends live current price when it exceeds the latest indexed event", () => {
+    const pts = buildPriceHistory(INITIAL_TESTNET_EVENTS, 11_500_000n);
+    assert.deepEqual(
+      pts.map((p) => p.priceScaled),
+      [10_000_000n, 10_500_000n, 11_500_000n]
+    );
+    assert.equal(pts[2].label, "Actual");
+  });
+});
+
+describe("validateTradeInput pre-flight guardrails", () => {
+  it("blocks deposits when vault is paused but still allows withdrawals", () => {
+    const pausedInvest = validateTradeInput({
+      mode: "invest",
+      rawInput: "50",
+      walletConnected: true,
+      walletBalanceXlm: 500,
+      userSharesStroops: xlmToStroops(100),
+      vaultPaused: true,
+      estimatedOutputStroops: xlmToStroops(47),
+    });
+    assert.equal(pausedInvest.valid, false);
+    assert.match(pausedInvest.reason ?? "", /pausada/i);
+
+    const pausedWithdraw = validateTradeInput({
+      mode: "withdraw",
+      rawInput: "50",
+      walletConnected: true,
+      walletBalanceXlm: 500,
+      userSharesStroops: xlmToStroops(100),
+      vaultPaused: true,
+      estimatedOutputStroops: xlmToStroops(52.5),
+    });
+    assert.equal(pausedWithdraw.valid, true);
+    assert.equal(pausedWithdraw.reason, null);
+  });
+
+  it("rejects empty, zero, and negative inputs", () => {
+    for (const bad of ["", "   ", "0", "-10", "abc"]) {
+      const res = validateTradeInput({
+        mode: "invest",
+        rawInput: bad,
+        walletConnected: true,
+        walletBalanceXlm: 100,
+        userSharesStroops: 0n,
+        vaultPaused: false,
+        estimatedOutputStroops: 0n,
+      });
+      assert.equal(res.valid, false);
+      assert.match(res.reason ?? "", /mayor a 0/i);
+    }
+  });
+
+  it("enforces XLM balance + 1 XLM fee reserve and Friendbot guidance when connected", () => {
+    const unfunded = validateTradeInput({
+      mode: "invest",
+      rawInput: "10",
+      walletConnected: true,
+      walletBalanceXlm: 0,
+      userSharesStroops: 0n,
+      vaultPaused: false,
+      estimatedOutputStroops: xlmToStroops(9.5),
+    });
+    assert.equal(unfunded.valid, false);
+    assert.match(unfunded.reason ?? "", /Fondear XLM/i);
+
+    const overBalance = validateTradeInput({
+      mode: "invest",
+      rawInput: "99.5",
+      walletConnected: true,
+      walletBalanceXlm: 100,
+      userSharesStroops: 0n,
+      vaultPaused: false,
+      estimatedOutputStroops: xlmToStroops(94),
+    });
+    assert.equal(overBalance.valid, false);
+    assert.match(overBalance.reason ?? "", /99\.00 XLM/);
+
+    const okInvest = validateTradeInput({
+      mode: "invest",
+      rawInput: "99",
+      walletConnected: true,
+      walletBalanceXlm: 100,
+      userSharesStroops: 0n,
+      vaultPaused: false,
+      estimatedOutputStroops: xlmToStroops(94),
+    });
+    assert.equal(okInvest.valid, true);
+  });
+
+  it("rejects dust deposits that estimate 0 shares and withdrawals exceeding user shares", () => {
+    const dust = validateTradeInput({
+      mode: "invest",
+      rawInput: "0.0000001",
+      walletConnected: true,
+      walletBalanceXlm: 100,
+      userSharesStroops: 0n,
+      vaultPaused: false,
+      estimatedOutputStroops: 0n,
+    });
+    assert.equal(dust.valid, false);
+    assert.match(dust.reason ?? "", /demasiado pequeño/i);
+
+    const overWithdraw = validateTradeInput({
+      mode: "withdraw",
+      rawInput: "101",
+      walletConnected: true,
+      walletBalanceXlm: 100,
+      userSharesStroops: xlmToStroops(100),
+      vaultPaused: false,
+      estimatedOutputStroops: xlmToStroops(106),
+    });
+    assert.equal(overWithdraw.valid, false);
+    assert.match(overWithdraw.reason ?? "", /Excede tus shares/i);
   });
 });

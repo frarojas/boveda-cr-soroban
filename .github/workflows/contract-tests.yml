@@ -7,17 +7,26 @@ on:
 
 jobs:
   rust-tests:
-    name: Cargo Test (Vault + Investor)
+    name: Cargo Test, Clippy & Wasm Build (Vault + Investor)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Rust stable toolchain
+      - name: Install Rust stable toolchain (with clippy & wasm32v1-none)
         uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+          targets: wasm32v1-none
 
       - name: Cache Cargo registry & build
         uses: Swatinem/rust-cache@v2
 
       - name: Run unit & cross-contract tests
         run: cargo test --locked --verbose
+
+      - name: Run Clippy lints
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Verify Wasm release build for both contracts
+        run: cargo build --locked --target wasm32v1-none --release

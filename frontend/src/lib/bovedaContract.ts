@@ -296,7 +296,10 @@ export async function checkAccountFunded(
     };
     const native = data.balances?.find((b) => b.asset_type === "native");
     const xlmBalance = native ? Number.parseFloat(native.balance) : 0;
-    return { funded: true, xlmBalance: Number.isFinite(xlmBalance) ? xlmBalance : 0 };
+    return {
+      funded: true,
+      xlmBalance: Number.isFinite(xlmBalance) ? xlmBalance : 0,
+    };
   } catch {
     return { funded: false, xlmBalance: 0 };
   }
@@ -314,6 +317,145 @@ export async function fundTestnetAccount(address: string): Promise<void> {
   }
 }
 
+export interface DecodedRawEventInput {
+  id: string;
+  ledger: number;
+  topic0: string;
+  topic1: unknown;
+  value: Record<string, unknown> | null;
+  txHash?: string;
+}
+
+/**
+ * Pure event decoder supporting all 6 typed `#[contractevent]` variants across
+ * `BovedaVaultContract` and `BovedaInvestorContract`.
+ */
+export function decodeVaultEvent(
+  ev: DecodedRawEventInput
+): VaultActivityEvent | null {
+  const { id, ledger, topic0, topic1, value: val, txHash } = ev;
+  if (!val) return null;
+  const actor =
+    typeof topic1 === "string" ? shortenAddress(topic1, 5, 4) : "Cuenta";
+
+  if (topic0 === "yield_accrued") {
+    const yieldAmt = BigInt(String(val.yield_amount ?? 0));
+    const newPrice = BigInt(String(val.new_price_per_share ?? 10_000_000));
+    const apyBps = Number(val.estimated_apy_bps ?? 0);
+    return {
+      id,
+      ledger,
+      source: "vault",
+      kind: "accrue",
+      headline: `accrue(+${formatXlm(yieldAmt)} XLM)`,
+      detail: `Precio por share: ${formatSharePrice(newPrice)} XLM, APY ${formatApyPercent(apyBps)}`,
+      txHash,
+      priceAfterScaled: newPrice,
+    };
+  }
+
+  if (topic0 === "invested") {
+    const amount = BigInt(String(val.amount ?? 0));
+    const shares = BigInt(String(val.shares_received ?? 0));
+    const price = BigInt(String(val.price_per_share ?? 10_000_000));
+    return {
+      id,
+      ledger,
+      source: "investor",
+      kind: "invest",
+      headline: `${actor} invirtió ${formatXlm(amount)} XLM`,
+      detail: `+${formatXlm(shares)} shares a ${formatSharePrice(price)} XLM/share`,
+      txHash,
+    };
+  }
+
+  if (topic0 === "redeemed") {
+    const shares = BigInt(String(val.shares_burned ?? 0));
+    const assets = BigInt(String(val.assets_received ?? 0));
+    const price = BigInt(String(val.price_per_share ?? 10_000_000));
+    return {
+      id,
+      ledger,
+      source: "investor",
+      kind: "withdraw",
+      headline: `${actor} retiró ${formatXlm(assets)} XLM`,
+      detail: `Quemó ${formatXlm(shares)} shares a ${formatSharePrice(price)} XLM/share`,
+      txHash,
+    };
+  }
+
+  if (topic0 === "deposited") {
+    const assets = BigInt(String(val.assets ?? 0));
+    const shares = BigInt(String(val.shares ?? 0));
+    const price = BigInt(String(val.price_per_share ?? 10_000_000));
+    return {
+      id,
+      ledger,
+      source: "vault",
+      kind: "invest",
+      headline: `Depósito directo de ${actor} (${formatXlm(assets)} XLM)`,
+      detail: `+${formatXlm(shares)} shares a ${formatSharePrice(price)} XLM/share`,
+      txHash,
+    };
+  }
+
+  if (topic0 === "withdrawn") {
+    const shares = BigInt(String(val.shares ?? 0));
+    const assets = BigInt(String(val.assets ?? 0));
+    const price = BigInt(String(val.price_per_share ?? 10_000_000));
+    return {
+      id,
+      ledger,
+      source: "vault",
+      kind: "withdraw",
+      headline: `Retiro directo de ${actor} (${formatXlm(assets)} XLM)`,
+      detail: `Quemó ${formatXlm(shares)} shares a ${formatSharePrice(price)} XLM/share`,
+      txHash,
+    };
+  }
+
+  if (topic0 === "pause_updated") {
+    const paused = Boolean(val.paused);
+    return {
+      id,
+      ledger,
+      source: "vault",
+      kind: "pause",
+      headline: paused ? "Bóveda pausada por admin" : "Bóveda reanudada por admin",
+      detail: `Admin ${actor}`,
+      txHash,
+    };
+  }
+
+  return null;
+}
+
+/**
+ * Deduplicates cross-contract Vault `deposited`/`withdrawn` events that share the exact
+ * same `txHash` as an Investor `invested`/`redeemed` event, while preserving direct Vault calls.
+ */
+export function deduplicateVaultEvents(
+  events: VaultActivityEvent[]
+): VaultActivityEvent[] {
+  const investorTxHashes = new Set<string>();
+  for (const ev of events) {
+    if (ev.source === "investor" && ev.txHash) {
+      investorTxHashes.add(ev.txHash);
+    }
+  }
+  return events.filter((ev) => {
+    if (
+      ev.source === "vault" &&
+      (ev.kind === "invest" || ev.kind === "withdraw") &&
+      ev.txHash &&
+      investorTxHashes.has(ev.txHash)
+    ) {
+      return false;
+    }
+    return true;
+  });
+}
+
 function safeNative(scVal: StellarSdk.xdr.ScVal): unknown {
   try {
     return StellarSdk.scValToNative(scVal);
@@ -323,7 +465,7 @@ function safeNative(scVal: StellarSdk.xdr.ScVal): unknown {
 }
 
 export async function fetchRecentVaultEvents(
-  limit = 10
+  limit = 12
 ): Promise<VaultActivityEvent[]> {
   try {
     const server = new StellarSdk.rpc.Server(TESTNET_RPC_URL);
@@ -338,10 +480,10 @@ export async function fetchRecentVaultEvents(
           contractIds: [VAULT_CONTRACT_ID, INVESTOR_CONTRACT_ID],
         },
       ],
-      limit: 50,
+      limit: 60,
     });
 
-    const items: VaultActivityEvent[] = [];
+    const decoded: VaultActivityEvent[] = [];
 
     for (const ev of res.events) {
       const topic0 = ev.topic?.[0] ? String(safeNative(ev.topic[0]) ?? "") : "";
@@ -350,63 +492,23 @@ export async function fetchRecentVaultEvents(
         ? (safeNative(ev.value) as Record<string, unknown> | null)
         : null;
       const txHash = (ev as unknown as { txHash?: string }).txHash;
-      const actor = typeof topic1 === "string" ? shortenAddress(topic1, 5, 4) : "Cuenta";
 
-      if (topic0 === "yield_accrued" && val) {
-        const yieldAmt = BigInt(String(val.yield_amount ?? 0));
-        const newPrice = BigInt(String(val.new_price_per_share ?? 10_000_000));
-        const apyBps = Number(val.estimated_apy_bps ?? 0);
-        items.push({
-          id: ev.id,
-          ledger: ev.ledger,
-          source: "vault",
-          kind: "accrue",
-          headline: `accrue(+${formatXlm(yieldAmt)} XLM)`,
-          detail: `Precio por share: ${formatSharePrice(newPrice)} XLM, APY ${formatApyPercent(apyBps)}`,
-          txHash,
-        });
-      } else if (topic0 === "invested" && val) {
-        const amount = BigInt(String(val.amount ?? 0));
-        const shares = BigInt(String(val.shares_received ?? 0));
-        const price = BigInt(String(val.price_per_share ?? 10_000_000));
-        items.push({
-          id: ev.id,
-          ledger: ev.ledger,
-          source: "investor",
-          kind: "invest",
-          headline: `${actor} invirtió ${formatXlm(amount)} XLM`,
-          detail: `+${formatXlm(shares)} shares a ${formatSharePrice(price)} XLM/share`,
-          txHash,
-        });
-      } else if (topic0 === "redeemed" && val) {
-        const shares = BigInt(String(val.shares_burned ?? 0));
-        const assets = BigInt(String(val.assets_received ?? 0));
-        const price = BigInt(String(val.price_per_share ?? 10_000_000));
-        items.push({
-          id: ev.id,
-          ledger: ev.ledger,
-          source: "investor",
-          kind: "withdraw",
-          headline: `${actor} retiró ${formatXlm(assets)} XLM`,
-          detail: `Quemó ${formatXlm(shares)} shares a ${formatSharePrice(price)} XLM/share`,
-          txHash,
-        });
-      } else if (topic0 === "pause_updated" && val) {
-        const paused = Boolean(val.paused);
-        items.push({
-          id: ev.id,
-          ledger: ev.ledger,
-          source: "vault",
-          kind: "pause",
-          headline: paused ? "Bóveda pausada por admin" : "Bóveda reanudada por admin",
-          detail: `Admin ${actor}`,
-          txHash,
-        });
+      const parsed = decodeVaultEvent({
+        id: ev.id,
+        ledger: ev.ledger,
+        topic0,
+        topic1,
+        value: val,
+        txHash,
+      });
+      if (parsed) {
+        decoded.push(parsed);
       }
     }
 
-    items.sort((a, b) => b.ledger - a.ledger);
-    return items.slice(0, limit);
+    const deduped = deduplicateVaultEvents(decoded);
+    deduped.sort((a, b) => b.ledger - a.ledger);
+    return deduped.slice(0, limit);
   } catch {
     return [];
   }

@@ -28,6 +28,7 @@ import {
   VAULT_EXPERT_URL,
   VAULT_LAB_URL,
   accrueYieldTx,
+  buildPriceHistory,
   checkAccountFunded,
   fetchPositionReport,
   fetchRecentVaultEvents,
@@ -37,12 +38,14 @@ import {
   formatXlm,
   fundTestnetAccount,
   investTx,
+  isValidStellarAddress,
   previewDepositShares,
   previewWithdrawAssets,
   setVaultPausedTx,
   shortenAddress,
   simulateAccrueImpact,
   stroopsToXlm,
+  validateTradeInput,
   withdrawTx,
   xlmToStroops,
   type RawPositionReport,
@@ -90,6 +93,7 @@ export default function App() {
   const [adminYieldInput, setAdminYieldInput] = useState<string>("5");
 
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [autoSync, setAutoSync] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [isFunding, setIsFunding] = useState<boolean>(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
@@ -134,6 +138,16 @@ export default function App() {
   useEffect(() => {
     void refreshAll(activeAddress);
   }, [activeAddress, refreshAll]);
+
+  useEffect(() => {
+    if (!autoSync) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible" && !isSubmitting) {
+        void refreshAll(activeAddress);
+      }
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [activeAddress, autoSync, isSubmitting, refreshAll]);
 
   useEffect(() => {
     if (!wallet.address) {
@@ -202,6 +216,37 @@ export default function App() {
     );
   }, [position, simYieldXlm, vaultState]);
 
+  const historyPoints = useMemo(
+    () =>
+      buildPriceHistory(
+        events,
+        vaultState?.price_per_share ?? BigInt(PRICE_SCALE)
+      ),
+    [events, vaultState]
+  );
+
+  const tradeValidation = useMemo(
+    () =>
+      validateTradeInput({
+        mode: actionMode,
+        rawInput: amountInput,
+        walletConnected: Boolean(wallet.address),
+        walletBalanceXlm: walletBalance ? walletBalance.xlmBalance : null,
+        userSharesStroops: position?.shares ?? 0n,
+        vaultPaused: Boolean(vaultState?.paused),
+        estimatedOutputStroops: actionPreview,
+      }),
+    [
+      actionMode,
+      actionPreview,
+      amountInput,
+      position,
+      vaultState,
+      wallet.address,
+      walletBalance,
+    ]
+  );
+
   const profitPct = useMemo(() => {
     if (!position || position.total_deposited <= 0n) return 0;
     return (Number(position.profit) / Number(position.total_deposited)) * 100;
@@ -262,8 +307,11 @@ export default function App() {
       await wallet.connect();
       return;
     }
-    if (parsedInputStroops <= 0n) {
-      setNotice({ kind: "err", text: "Ingresá un monto mayor que 0 para continuar." });
+    if (!tradeValidation.valid) {
+      setNotice({
+        kind: "err",
+        text: tradeValidation.reason ?? "Revisá el monto antes de continuar.",
+      });
       return;
     }
 
@@ -378,7 +426,7 @@ export default function App() {
   const handleInspectSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = inspectDraft.trim();
-    if (/^G[A-Z2-7]{55}$/.test(cleaned)) {
+    if (isValidStellarAddress(cleaned)) {
       setInspectAddress(cleaned);
       setShowInspector(false);
       setNotice(null);
@@ -464,13 +512,28 @@ export default function App() {
           <div className="topbar-actions">
             <button
               type="button"
+              className={`btn btn-autosync ${autoSync ? "btn-autosync--on" : ""}`}
+              onClick={() => setAutoSync((v) => !v)}
+              aria-pressed={autoSync}
+              title={
+                autoSync
+                  ? "Auto-actualización cada 20s activa (clic para pausar)"
+                  : "Auto-actualización pausada (clic para activar)"
+              }
+            >
+              <span className={`sync-dot ${autoSync ? "sync-dot--on" : ""}`} />
+              <span>{autoSync ? "Auto 20s" : "Manual"}</span>
+            </button>
+
+            <button
+              type="button"
               className="btn btn-icon"
               onClick={() => void refreshAll(activeAddress)}
               disabled={isLoading}
               aria-label="Actualizar datos desde Stellar Testnet"
               title="Actualizar datos desde Stellar Testnet"
             >
-              <RefreshCw size={15} />
+              <RefreshCw size={15} className={isLoading ? "icon-spin" : ""} />
             </button>
 
             {wallet.address ? (
@@ -676,6 +739,7 @@ export default function App() {
             </div>
 
             <YieldCurveChart
+              historyPoints={historyPoints}
               currentPriceScaled={
                 vaultState?.price_per_share ?? BigInt(PRICE_SCALE)
               }
@@ -791,6 +855,13 @@ export default function App() {
                   </div>
                 </div>
 
+                {!tradeValidation.valid && tradeValidation.reason && (
+                  <div className="field-error" role="alert">
+                    <AlertCircle size={13} />
+                    <span>{tradeValidation.reason}</span>
+                  </div>
+                )}
+
                 <div className="preset-strip">
                   {actionMode === "invest" ? (
                     <>
@@ -865,6 +936,7 @@ export default function App() {
                   className="btn btn-primary btn-full"
                   disabled={
                     isSubmitting ||
+                    (Boolean(wallet.address) && !tradeValidation.valid) ||
                     (actionMode === "invest" && Boolean(vaultState?.paused))
                   }
                 >

@@ -57,6 +57,18 @@ export interface VaultActivityEvent {
   headline: string;
   detail: string;
   txHash?: string;
+  priceAfterScaled?: bigint;
+}
+
+export interface PriceHistoryPoint {
+  label: string;
+  priceScaled: bigint;
+  ledger?: number;
+}
+
+export interface TradeValidationResult {
+  valid: boolean;
+  reason: string | null;
 }
 
 export function stroopsToXlm(stroops: bigint | number): number {
@@ -91,6 +103,10 @@ export function formatXlm(
 export function shortenAddress(address: string, head = 6, tail = 5): string {
   if (!address || address.length <= head + tail + 3) return address;
   return `${address.slice(0, head)}…${address.slice(-tail)}`;
+}
+
+export function isValidStellarAddress(address: string): boolean {
+  return /^G[A-Z2-7]{55}$/.test(address.trim());
 }
 
 /**
@@ -158,6 +174,7 @@ export const INITIAL_TESTNET_EVENTS: VaultActivityEvent[] = [
     headline: "accrue(+5.00 XLM)",
     detail: "Precio por share: 1.0500 XLM, APY 60.00%",
     txHash: "501ac033253fd1312578fda7989926591c286230e787b9759e7b2b7938a97d2b",
+    priceAfterScaled: 10_500_000n,
   },
   {
     id: "verified-invest-100",
@@ -187,7 +204,9 @@ export function simulateAccrueImpact(
     const currentVal = previewWithdrawAssets(userShares, totalAssets, totalShares);
     return {
       nextPriceScaled:
-        totalShares > 0n ? (totalAssets * BigInt(PRICE_SCALE)) / totalShares : BigInt(PRICE_SCALE),
+        totalShares > 0n
+          ? (totalAssets * BigInt(PRICE_SCALE)) / totalShares
+          : BigInt(PRICE_SCALE),
       nextUserValue: currentVal,
       userDelta: 0n,
     };
@@ -201,4 +220,128 @@ export function simulateAccrueImpact(
     nextUserValue,
     userDelta: nextUserValue - currentVal,
   };
+}
+
+/**
+ * Builds the chronological share-price history for the live Yield Curve chart
+ * from on-chain `yield_accrued` events plus the live `currentPriceScaled`.
+ */
+export function buildPriceHistory(
+  events: VaultActivityEvent[],
+  currentPriceScaled: bigint
+): PriceHistoryPoint[] {
+  const points: PriceHistoryPoint[] = [
+    { label: "Depósito", priceScaled: BigInt(PRICE_SCALE) },
+  ];
+
+  const accruePoints = events
+    .filter(
+      (ev): ev is VaultActivityEvent & { priceAfterScaled: bigint } =>
+        ev.kind === "accrue" &&
+        typeof ev.priceAfterScaled === "bigint" &&
+        ev.priceAfterScaled > 0n
+    )
+    .slice()
+    .sort((a, b) => a.ledger - b.ledger);
+
+  for (const ev of accruePoints) {
+    const prev = points[points.length - 1];
+    if (prev && prev.priceScaled === ev.priceAfterScaled && prev.ledger === ev.ledger) {
+      continue;
+    }
+    points.push({
+      label: ev.headline,
+      priceScaled: ev.priceAfterScaled,
+      ledger: ev.ledger,
+    });
+  }
+
+  const last = points[points.length - 1];
+  if (points.length === 1 || last.priceScaled !== currentPriceScaled) {
+    points.push({
+      label: "Actual",
+      priceScaled: currentPriceScaled,
+    });
+  } else {
+    points[points.length - 1] = {
+      ...last,
+      label: "Actual",
+    };
+  }
+
+  return points;
+}
+
+/**
+ * Validates Invest / Withdraw input before opening the user's wallet signer.
+ */
+export function validateTradeInput(params: {
+  mode: "invest" | "withdraw";
+  rawInput: string;
+  walletConnected: boolean;
+  walletBalanceXlm: number | null;
+  userSharesStroops: bigint;
+  vaultPaused: boolean;
+  estimatedOutputStroops: bigint;
+}): TradeValidationResult {
+  const {
+    mode,
+    rawInput,
+    walletConnected,
+    walletBalanceXlm,
+    userSharesStroops,
+    vaultPaused,
+    estimatedOutputStroops,
+  } = params;
+
+  if (mode === "invest" && vaultPaused) {
+    return {
+      valid: false,
+      reason: "La bóveda está pausada temporalmente para nuevos depósitos.",
+    };
+  }
+
+  const parsed = Number.parseFloat(rawInput);
+  if (!rawInput.trim() || !Number.isFinite(parsed) || parsed <= 0) {
+    return {
+      valid: false,
+      reason: "Ingresá un monto mayor a 0.",
+    };
+  }
+
+  if (walletConnected) {
+    if (mode === "invest") {
+      if (walletBalanceXlm !== null && parsed > Math.max(0, walletBalanceXlm - 1)) {
+        return {
+          valid: false,
+          reason:
+            walletBalanceXlm < 1
+              ? "Saldo insuficiente en Testnet. Usá Fondear XLM para recibir fondos de prueba."
+              : `Saldo insuficiente. Reservá al menos 1 XLM para tarifas (máx. ${(walletBalanceXlm - 1).toFixed(2)} XLM).`,
+        };
+      }
+      if (estimatedOutputStroops <= 0n) {
+        return {
+          valid: false,
+          reason: "El monto es demasiado pequeño para emitir shares al precio actual.",
+        };
+      }
+    } else {
+      const requestedStroops = xlmToStroops(parsed);
+      if (requestedStroops > userSharesStroops) {
+        return {
+          valid: false,
+          reason: `Excede tus shares disponibles (${formatXlm(userSharesStroops, 4)} shares).`,
+        };
+      }
+      if (estimatedOutputStroops <= 0n) {
+        return {
+          valid: false,
+          reason: "La cantidad de shares es demasiado pequeña para retirar.",
+        };
+      }
+    }
+  }
+
+  return { valid: true, reason: null };
 }

@@ -316,6 +316,54 @@ a:focus-visible {
   border-color: var(--rule-strong);
 }
 
+.btn-autosync {
+  padding: 6px 10px;
+  font-size: 12px;
+  background-color: transparent;
+  color: var(--ink-muted);
+  border-color: var(--rule);
+}
+
+.btn-autosync:hover {
+  background-color: var(--hover);
+  color: var(--ink);
+  border-color: var(--rule-strong);
+}
+
+.btn-autosync--on {
+  color: var(--ink-soft);
+}
+
+.sync-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--ink-muted);
+}
+
+.sync-dot--on {
+  background-color: var(--jade);
+}
+
+@keyframes spin-refresh {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.icon-spin {
+  animation: spin-refresh 0.85s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .icon-spin {
+    animation: none;
+  }
+}
+
 .btn-amber {
   background-color: var(--amber-wash);
   color: #f3c173;
@@ -895,6 +943,15 @@ a:focus-visible {
   color: var(--ink-muted);
 }
 
+.field-error {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--danger);
+}
+
 .preset-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1231,7 +1288,8 @@ a:focus-visible {
     gap: 10px;
   }
 
-  .net-status {
+  .net-status,
+  .btn-autosync {
     display: none;
   }
 

@@ -76,10 +76,11 @@ Usuario (Wallet Testnet)
 cargo test
 ```
 
-Incluye **8 pruebas automatizadas** en `contracts/vault/src/test.rs` y `contracts/investor/src/test.rs`:
-- Flujo completo: invertir `100` → `100` shares a `1.00` → `accrue(5)` → precio sube a `1.05` y posición vale `105` → retiro completo con ganancia.
-- Equidad entre múltiples depositantes antes y después de `accrue`.
-- Fallos controlados: `accrue` llamado por una cuenta que no es admin (falla por auth), depósito cuando el vault está pausado capturado limpiamente vía `try_deposit` (`InvestorError::VaultDepositFailed`) con reversión atómica, monto inválido (`<= 0`) y retiro superior a las shares disponibles (`InsufficientPosition`).
+Incluye **32 pruebas automatizadas en Rust** (`18` en `contracts/vault/src/test.rs` y `14` en `contracts/investor/src/test.rs`), más **23 pruebas unitarias en el frontend** (**55 tests en total**):
+- Flujo completo: invertir `100` → `100` shares a `1.00` → `accrue(5)` → precio sube a `1.05` y posición vale `105` → retiros parciales y totales con solvencia exacta (`token.balance(vault) == total_assets`).
+- Múltiples ciclos de `accrue()`, redondeo de stroops impares, vaciado y reinicio limpio del Vault, y stress test de 5 usuarios intercalados.
+- Seguridad y fallos controlados: `accrue`, `set_paused`, `deposit`, `withdraw` e `invest` rechazados sin firma real (`require_auth`), depósito polvo (`ZeroSharesMinted`), `VaultPaused` capturado vía `try_deposit` con reversión atómica, `VaultReadFailed` real ante un contrato incompatible, y retiros activos incluso cuando el Vault está pausado.
+- Eventos `#[contractevent]` verificados por contrato, tope y anualización calendario de APY (`1 día`, `30 días`, `365 días`, techo `500%`).
 
 ### 2. Compilar Wasm de ambos contratos
 
@@ -125,7 +126,7 @@ pnpm test
 pnpm dev
 ```
 
-Abrí `http://localhost:5173`, conectá Freighter (u otra wallet en Stellar Testnet) y probá invertir, simular `accrue`, retirar o auditar los eventos on-chain en tiempo real.
+Abrí `http://localhost:5173`, conectá Freighter (u otra wallet en Stellar Testnet) y probá invertir, arrastrar el simulador en vivo de `accrue()` sobre la curva histórica, retirar o auditar los eventos on-chain con auto-actualización cada 20 segundos.
 
 ---
 

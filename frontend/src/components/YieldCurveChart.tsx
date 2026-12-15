@@ -1,9 +1,15 @@
 import { useId, useState } from "react";
-import { PRICE_SCALE, formatSharePrice, formatXlm } from "../lib/bovedaMeta";
+import {
+  PRICE_SCALE,
+  formatSharePrice,
+  formatXlm,
+  type PriceHistoryPoint,
+} from "../lib/bovedaMeta";
 
 type ChartStage = "deposit" | "actual" | "simulated";
 
 interface YieldCurveChartProps {
+  historyPoints: PriceHistoryPoint[];
   currentPriceScaled: bigint;
   projectedPriceScaled: bigint;
   simYieldXlm: number;
@@ -17,6 +23,7 @@ interface YieldCurveChartProps {
 const QUICK_YIELDS = [1, 5, 10, 25];
 
 export function YieldCurveChart({
+  historyPoints,
   currentPriceScaled,
   projectedPriceScaled,
   simYieldXlm,
@@ -29,13 +36,27 @@ export function YieldCurveChart({
   const gradId = useId().replace(/:/g, "");
   const [focusedStage, setFocusedStage] = useState<ChartStage>("simulated");
 
-  const basePrice = 1.0;
-  const actualPrice = Math.max(basePrice, Number(currentPriceScaled) / PRICE_SCALE);
+  const realized =
+    historyPoints.length >= 2
+      ? historyPoints
+      : [
+          { label: "Depósito", priceScaled: BigInt(PRICE_SCALE) },
+          { label: "Actual", priceScaled: currentPriceScaled },
+        ];
+
+  const realizedValues = realized.map((p) => Number(p.priceScaled) / PRICE_SCALE);
+  const basePrice = realizedValues[0] ?? 1.0;
+  const actualPrice = Math.max(
+    basePrice,
+    realizedValues[realizedValues.length - 1] ?? Number(currentPriceScaled) / PRICE_SCALE
+  );
   const simPrice = Math.max(actualPrice, Number(projectedPriceScaled) / PRICE_SCALE);
 
-  const span = Math.max(simPrice - basePrice, 0.05);
-  const yMin = basePrice - span * 0.14;
-  const yMax = simPrice + span * 0.44;
+  const minVal = Math.min(basePrice, ...realizedValues);
+  const maxVal = Math.max(simPrice, ...realizedValues);
+  const span = Math.max(maxVal - minVal, 0.05);
+  const yMin = minVal - span * 0.14;
+  const yMax = maxVal + span * 0.44;
   const yRange = Math.max(yMax - yMin, 0.01);
 
   const width = 620;
@@ -51,17 +72,47 @@ export function YieldCurveChart({
     padTop + plotH - ((val - yMin) / yRange) * plotH;
 
   const x0 = padLeft;
-  const x1 = padLeft + plotW * 0.46;
-  const x2 = padLeft + plotW;
+  // Realized history occupies left 52% when multi-step, or 46% for 2 points
+  const realizedSpanW = realized.length > 2 ? plotW * 0.54 : plotW * 0.46;
+  const xActual = padLeft + realizedSpanW;
+  const xSim = padLeft + plotW;
 
-  const y0 = mapY(basePrice);
-  const y1 = mapY(actualPrice);
-  const y2 = mapY(simPrice);
+  const realizedCoords = realized.map((pt, idx) => {
+    const ratio = realized.length > 1 ? idx / (realized.length - 1) : 0;
+    return {
+      x: padLeft + ratio * realizedSpanW,
+      y: mapY(Number(pt.priceScaled) / PRICE_SCALE),
+      point: pt,
+    };
+  });
+
+  const y0 = realizedCoords[0].y;
+  const yActual = realizedCoords[realizedCoords.length - 1].y;
+  const ySim = mapY(simPrice);
   const baselineY = padTop + plotH;
 
-  const areaPath = `M ${x0} ${baselineY} L ${x0} ${y0} L ${x1} ${y1} L ${x1} ${baselineY} Z`;
+  const polylineStr = realizedCoords
+    .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
+    .join(" ");
+
+  const areaPath = [
+    `M ${x0} ${baselineY}`,
+    ...realizedCoords.map((c) => `L ${c.x.toFixed(1)} ${c.y.toFixed(1)}`),
+    `L ${xActual.toFixed(1)} ${baselineY}`,
+    "Z",
+  ].join(" ");
+
+  const hasUserPosition = depositedXlm > 0n || currentUserValue > 0n;
+  const sample100ProjectedXlm = (100 * simPrice).toFixed(2);
 
   const activeCaption = (() => {
+    if (!hasUserPosition) {
+      return {
+        label: `Cuenta sin shares aún · con accrue(+${simYieldXlm} XLM) el share subiría a ${formatSharePrice(projectedPriceScaled)} XLM`,
+        value: `100 XLM → ${sample100ProjectedXlm} XLM`,
+        delta: "Vista previa",
+      };
+    }
     if (focusedStage === "deposit") {
       return {
         label: "Entrada inicial a 1.0000 XLM por share",
@@ -87,7 +138,7 @@ export function YieldCurveChart({
   return (
     <div
       className="yield-stage"
-      aria-label={`Curva de precio por share: base 1.0000 XLM, actual ${formatSharePrice(currentPriceScaled)} XLM, proyectado ${formatSharePrice(projectedPriceScaled)} XLM`}
+      aria-label={`Curva de precio por share: base ${basePrice.toFixed(4)} XLM, actual ${formatSharePrice(currentPriceScaled)} XLM, proyectado ${formatSharePrice(projectedPriceScaled)} XLM`}
     >
       <div className="yield-canvas">
         <svg
@@ -104,42 +155,41 @@ export function YieldCurveChart({
           </defs>
 
           {/* Subtle horizontal guide rules */}
-          <line x1={padLeft} y1={y2} x2={x2} y2={y2} stroke="#1a1f28" strokeWidth="1" />
-          <line x1={padLeft} y1={y1} x2={x2} y2={y1} stroke="#1a1f28" strokeWidth="1" />
-          <line x1={padLeft} y1={y0} x2={x2} y2={y0} stroke="#1a1f28" strokeWidth="1" />
+          <line x1={padLeft} y1={ySim} x2={xSim} y2={ySim} stroke="#1a1f28" strokeWidth="1" />
+          <line x1={padLeft} y1={yActual} x2={xSim} y2={yActual} stroke="#1a1f28" strokeWidth="1" />
+          <line x1={padLeft} y1={y0} x2={xSim} y2={y0} stroke="#1a1f28" strokeWidth="1" />
 
-          {/* Vertical marker tick at actual point */}
+          {/* Vertical marker tick at current on-chain point */}
           <line
-            x1={x1}
-            y1={y1}
-            x2={x1}
+            x1={xActual}
+            y1={yActual}
+            x2={xActual}
             y2={baselineY}
             stroke="#262c38"
             strokeWidth="1"
             strokeDasharray="2 3"
           />
 
-          {/* Soft jade wash under realized curve */}
+          {/* Soft jade wash under realized trajectory */}
           <path d={areaPath} fill={`url(#area-${gradId})`} className="curve-motion" />
 
-          {/* Solid realized trajectory */}
-          <line
-            x1={x0}
-            y1={y0}
-            x2={x1}
-            y2={y1}
+          {/* Solid realized trajectory (supports multiple historical accrue steps) */}
+          <polyline
+            points={polylineStr}
+            fill="none"
             stroke="#f2f4f7"
             strokeWidth="2.2"
             strokeLinecap="round"
+            strokeLinejoin="round"
             className="curve-motion"
           />
 
           {/* Dashed projected trajectory */}
           <line
-            x1={x1}
-            y1={y1}
-            x2={x2}
-            y2={y2}
+            x1={xActual}
+            y1={yActual}
+            x2={xSim}
+            y2={ySim}
             stroke="#28b873"
             strokeWidth="2.2"
             strokeDasharray="3 4"
@@ -147,7 +197,21 @@ export function YieldCurveChart({
             className="curve-motion"
           />
 
-          {/* Stage nodes */}
+          {/* Intermediate historical accrue nodes */}
+          {realizedCoords.slice(1, -1).map((c, idx) => (
+            <circle
+              key={`hist-${idx}-${c.point.ledger ?? idx}`}
+              cx={c.x}
+              cy={c.y}
+              r="3.2"
+              fill="#f2f4f7"
+              stroke="#0b0d10"
+              strokeWidth="1.2"
+              className="curve-motion"
+            />
+          ))}
+
+          {/* Base node */}
           <circle
             cx={x0}
             cy={y0}
@@ -156,25 +220,27 @@ export function YieldCurveChart({
             className="curve-motion"
           />
 
+          {/* Actual node */}
           <circle
-            cx={x1}
-            cy={y1}
+            cx={xActual}
+            cy={yActual}
             r="8"
             fill="#28b873"
             fillOpacity={focusedStage === "actual" ? 0.28 : 0.14}
             className="curve-motion"
           />
           <circle
-            cx={x1}
-            cy={y1}
+            cx={xActual}
+            cy={yActual}
             r="4.2"
             fill="#f2f4f7"
             className="curve-motion"
           />
 
+          {/* Simulated node */}
           <circle
-            cx={x2}
-            cy={y2}
+            cx={xSim}
+            cy={ySim}
             r={focusedStage === "simulated" ? 4.8 : 3.8}
             fill="#0b0d10"
             stroke="#28b873"
@@ -182,18 +248,18 @@ export function YieldCurveChart({
             className="curve-motion"
           />
 
-          {/* Desktop point labels (lifted clear of the trajectory) */}
+          {/* Desktop point labels */}
           <text
             x={x0}
             y={y0 - 16}
             className="curve-label curve-label--muted curve-desktop-only"
           >
-            1.0000
+            {basePrice.toFixed(4)}
           </text>
 
           <text
-            x={x1}
-            y={Math.max(16, y1 - 16)}
+            x={xActual}
+            y={Math.max(16, yActual - 16)}
             textAnchor="middle"
             className="curve-label curve-label--primary curve-desktop-only"
           >
@@ -201,8 +267,8 @@ export function YieldCurveChart({
           </text>
 
           <text
-            x={x2 - 2}
-            y={Math.max(16, y2 - 15)}
+            x={xSim - 2}
+            y={Math.max(16, ySim - 15)}
             textAnchor="end"
             className="curve-label curve-label--projected curve-desktop-only"
           >
@@ -210,15 +276,15 @@ export function YieldCurveChart({
           </text>
 
           {/* Right Y-axis ticks */}
-          <text x={width - 2} y={y2 + 4} textAnchor="end" className="curve-axis curve-desktop-only">
+          <text x={width - 2} y={ySim + 4} textAnchor="end" className="curve-axis curve-desktop-only">
             {simPrice.toFixed(4)} XLM
           </text>
-          {Math.abs(y1 - y2) > 16 && (
-            <text x={width - 2} y={y1 + 4} textAnchor="end" className="curve-axis curve-desktop-only">
+          {Math.abs(yActual - ySim) > 16 && (
+            <text x={width - 2} y={yActual + 4} textAnchor="end" className="curve-axis curve-desktop-only">
               {actualPrice.toFixed(4)} XLM
             </text>
           )}
-          {Math.abs(y0 - y1) > 16 && (
+          {Math.abs(y0 - yActual) > 16 && (
             <text x={width - 2} y={y0 + 4} textAnchor="end" className="curve-axis curve-desktop-only">
               {basePrice.toFixed(4)} XLM
             </text>
@@ -236,7 +302,7 @@ export function YieldCurveChart({
           onClick={() => setFocusedStage("deposit")}
         >
           <span>Depósito</span>
-          <span className="stage-price">1.0000</span>
+          <span className="stage-price">{basePrice.toFixed(4)}</span>
         </button>
         <button
           type="button"
@@ -245,7 +311,7 @@ export function YieldCurveChart({
           onFocus={() => setFocusedStage("actual")}
           onClick={() => setFocusedStage("actual")}
         >
-          <span>Actual</span>
+          <span>Actual{realized.length > 2 ? ` (${realized.length - 1} hitos)` : ""}</span>
           <span className="stage-price">{formatSharePrice(currentPriceScaled)}</span>
         </button>
         <button
