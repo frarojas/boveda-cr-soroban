@@ -2,7 +2,7 @@
 
 [![Soroban Contract Tests](https://github.com/frarojas/boveda-cr-soroban/actions/workflows/contract-tests.yml/badge.svg)](https://github.com/frarojas/boveda-cr-soroban/actions/workflows/contract-tests.yml)
 [![Deploy GitHub Pages](https://github.com/frarojas/boveda-cr-soroban/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/frarojas/boveda-cr-soroban/actions/workflows/deploy-pages.yml)
-![Automated Tests](https://img.shields.io/badge/tests-59%20passing%20(32%20Rust%20%2B%2027%20TS)-28b873)
+![Automated Tests](https://img.shields.io/badge/tests-62%20passing%20(32%20Rust%20%2B%2030%20TS)-28b873)
 ![Network](https://img.shields.io/badge/Stellar%20Soroban-Testnet%20Live-101318)
 
 Aplicación DeFi completa en **Stellar Soroban Testnet** compuesta por **dos contratos inteligentes que interactúan entre sí** y una interfaz web en vivo lista para probar **en 1 clic sin instalar wallet**:
@@ -102,7 +102,7 @@ cargo test --locked
 cargo clippy --locked --all-targets -- -D warnings
 ```
 
-Incluye **59 pruebas automatizadas en total** (**32 pruebas en Rust**: `18` en `contracts/vault/src/test.rs` y `14` en `contracts/investor/src/test.rs`, más **27 pruebas en TypeScript** en `frontend/tests/`):
+Incluye **62 pruebas automatizadas en total** (**32 pruebas en Rust**: `18` en `contracts/vault/src/test.rs` y `14` en `contracts/investor/src/test.rs`, más **30 pruebas en TypeScript** en `frontend/tests/`):
 - **Flujo principal y solvencia:** invertir `100` → `100` shares a `1.00` → `accrue(5)` → precio sube a `1.05` y posición vale `105` → retiros parciales y totales con invariante exacto `token.balance(vault) == total_assets`.
 - **Resiliencia matemática y multi-usuario:** múltiples ciclos de `accrue()`, redondeo de stroops impares, vaciado/reinicio limpio del Vault y stress test de 5 usuarios intercalados.
 - **Seguridad y manejo `try_*`:** `accrue`, `set_paused`, `deposit`, `withdraw` e `invest` rechazados sin firma real (`require_auth`), depósito polvo (`ZeroSharesMinted`), `VaultPaused` capturado vía `try_deposit` con reversión atómica, `VaultReadFailed` real ante un contrato incompatible, y retiros activos incluso cuando el Vault está pausado.
@@ -171,7 +171,7 @@ Usá este guión exacto con los botones actuales de la interfaz para mostrar el 
   > *"Ahora el admin ejecuta `accrue(5)` inyectando 5 XLM reales al Vault sin emitir nuevas shares. La interfaz detecta el salto en el precio por share y nuestra posición sube al instante."*
 - **0:46 – 1:00 · Paso 3 — Prueba en vivo de `try_*` y cierre:**
   Hacé clic en **`Retiro excedido`** (o **`accrue sin admin`**) en **`Probar captura en RPC`** para mostrar en pantalla el error capturado en tiempo real contra Soroban Testnet RPC sin gastar gas, y cerrá mostrando los links de Stellar Expert en **`Contratos desplegados en Testnet`**.
-  > *"Además validamos el manejo de errores `try_*` directo contra el RPC de Testnet y mantenemos 59 tests automatizados en verde. ¡Pura vida!"*
+  > *"Además validamos el manejo de errores `try_*` directo contra el RPC de Testnet y mantenemos 62 tests automatizados en verde. ¡Pura vida!"*
 
 ---
 
@@ -188,6 +188,6 @@ boveda-cr-soroban/
 ├── frontend/            # Interfaz web React + TypeScript + Stellar Wallets Kit + Cuenta Efímera
 │   ├── public/          # og-preview.png + favicon.svg
 │   ├── src/
-│   └── tests/           # 27 pruebas unitarias TypeScript (node:test)
+│   └── tests/           # 30 pruebas unitarias TypeScript (node:test)
 └── .github/workflows/   # CI de contratos Rust + tests/build/deploy en GitHub Pages
 ```

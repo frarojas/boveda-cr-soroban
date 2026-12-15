@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowDownLeft,
+  ArrowRight,
+  ArrowUpRight,
   Check,
   CheckCircle2,
   Coins,
@@ -11,6 +14,7 @@ import {
   Play,
   RefreshCw,
   ShieldCheck,
+  TrendingUp,
   Wallet,
   Zap,
 } from "lucide-react";
@@ -32,10 +36,13 @@ import {
   accrueYieldTx,
   buildPriceHistory,
   checkAccountFunded,
+  computePostTradePreview,
   computeSolvencyStatus,
+  computeVaultComposition,
   fetchPositionReport,
   fetchRecentVaultEvents,
   fetchVaultOverview,
+  filterVaultEvents,
   formatApyPercent,
   formatSharePrice,
   formatXlm,
@@ -52,6 +59,7 @@ import {
   validateTradeInput,
   withdrawTx,
   xlmToStroops,
+  type ActivityFilter,
   type RawPositionReport,
   type RawVaultState,
   type TryScenarioId,
@@ -60,6 +68,13 @@ import {
 } from "./lib/bovedaContract";
 
 type ActionMode = "invest" | "withdraw";
+type NavSectionId = "boveda" | "simulador" | "contratos" | "actividad";
+
+interface TracePulseState {
+  step: 0 | 1 | 2 | 3 | 4;
+  mode: "idle" | "running" | "ok" | "caught";
+  caughtNode?: 3 | 4;
+}
 
 interface NoticeState {
   kind: "ok" | "warn" | "err";
@@ -91,6 +106,17 @@ export default function App() {
 
   const [trySimLoading, setTrySimLoading] = useState<TryScenarioId | null>(null);
   const [trySimResult, setTrySimResult] = useState<TrySimulationResult | null>(null);
+  const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
+  const [activeNav, setActiveNav] = useState<NavSectionId>("boveda");
+  const [spotlightSection, setSpotlightSection] = useState<NavSectionId | null>(null);
+  const spotlightTimerRef = useRef<number | null>(null);
+  const navLockUntilRef = useRef<number>(0);
+
+  const [tracePulse, setTracePulse] = useState<TracePulseState>({
+    step: 0,
+    mode: "idle",
+  });
+  const traceTimersRef = useRef<number[]>([]);
 
   const [inspectAddress, setInspectAddress] = useState<string>(DEMO_ADMIN_ADDRESS);
   const [inspectDraft, setInspectDraft] = useState<string>(DEMO_ADMIN_ADDRESS);
@@ -262,6 +288,146 @@ export default function App() {
     [vaultSacBalance, vaultState]
   );
 
+  const vaultComposition = useMemo(
+    () =>
+      computeVaultComposition(
+        vaultState?.total_assets ?? 0n,
+        vaultState?.total_yield_accrued ?? 0n,
+        position?.shares ?? 0n,
+        vaultState?.total_shares ?? 0n
+      ),
+    [position, vaultState]
+  );
+
+  const postTradePreview = useMemo(
+    () =>
+      computePostTradePreview({
+        mode: actionMode,
+        currentPositionStroops: position?.current_value ?? 0n,
+        userSharesStroops: position?.shares ?? 0n,
+        inputStroops: parsedInputStroops,
+        estimatedOutputStroops: actionPreview,
+      }),
+    [actionMode, actionPreview, parsedInputStroops, position]
+  );
+
+  const filteredEvents = useMemo(
+    () => filterVaultEvents(events, activityFilter),
+    [activityFilter, events]
+  );
+
+  const clearTraceTimers = useCallback(() => {
+    for (const id of traceTimersRef.current) {
+      window.clearTimeout(id);
+    }
+    traceTimersRef.current = [];
+  }, []);
+
+  const triggerTraceCascade = useCallback(
+    (finalMode: "ok" | "caught", caughtNode?: 3 | 4) => {
+      clearTraceTimers();
+      setTracePulse({ step: 1, mode: "running" });
+      const t1 = window.setTimeout(() => setTracePulse({ step: 2, mode: "running" }), 110);
+      const t2 = window.setTimeout(
+        () =>
+          setTracePulse({
+            step: 3,
+            mode: finalMode === "caught" && caughtNode === 3 ? "caught" : "running",
+            caughtNode,
+          }),
+        230
+      );
+      traceTimersRef.current.push(t1, t2);
+      if (finalMode === "ok" || caughtNode === 4) {
+        const t3 = window.setTimeout(
+          () =>
+            setTracePulse({
+              step: 4,
+              mode: finalMode,
+              caughtNode,
+            }),
+          360
+        );
+        traceTimersRef.current.push(t3);
+      }
+      const tReset = window.setTimeout(
+        () => setTracePulse({ step: 0, mode: "idle" }),
+        finalMode === "ok" ? 2800 : 4200
+      );
+      traceTimersRef.current.push(tReset);
+    },
+    [clearTraceTimers]
+  );
+
+  useEffect(() => {
+    return () => {
+      clearTraceTimers();
+      if (spotlightTimerRef.current !== null) {
+        window.clearTimeout(spotlightTimerRef.current);
+      }
+    };
+  }, [clearTraceTimers]);
+
+  useEffect(() => {
+    const ids: NavSectionId[] = ["boveda", "simulador", "contratos", "actividad"];
+    const elements = ids
+      .map((id) => document.getElementById(id))
+      .filter((el): el is HTMLElement => el !== null);
+    if (elements.length === 0 || typeof IntersectionObserver === "undefined") {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (Date.now() < navLockUntilRef.current) return;
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible.length > 0) {
+          const id = visible[0].target.id as NavSectionId;
+          if (ids.includes(id)) {
+            setActiveNav(id);
+          }
+        }
+      },
+      { rootMargin: "-22% 0px -48% 0px", threshold: [0.15, 0.4, 0.7] }
+    );
+
+    for (const el of elements) {
+      observer.observe(el);
+    }
+    return () => observer.disconnect();
+  }, []);
+
+  const handleNavigateSection = (
+    sectionId: NavSectionId,
+    e: React.MouseEvent<HTMLAnchorElement>
+  ) => {
+    e.preventDefault();
+    setActiveNav(sectionId);
+    navLockUntilRef.current = Date.now() + 750;
+
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({
+        behavior: "smooth",
+        block: sectionId === "boveda" ? "start" : "center",
+      });
+    }
+
+    if (spotlightTimerRef.current !== null) {
+      window.clearTimeout(spotlightTimerRef.current);
+    }
+    setSpotlightSection(null);
+    window.requestAnimationFrame(() => {
+      setSpotlightSection(sectionId);
+    });
+    spotlightTimerRef.current = window.setTimeout(() => {
+      setSpotlightSection(null);
+      spotlightTimerRef.current = null;
+    }, 1500);
+  };
+
   const tradeValidation = useMemo(
     () =>
       validateTradeInput({
@@ -379,6 +545,7 @@ export default function App() {
         });
       }
 
+      triggerTraceCascade("ok");
       await Promise.all([
         refreshAll(wallet.address),
         checkAccountFunded(wallet.address).then(setWalletBalance),
@@ -417,6 +584,7 @@ export default function App() {
         text: `Distribuidos +${yieldNum.toFixed(2)} XLM. El precio por share subió a ${formatSharePrice(newPriceScaled)} XLM.`,
         txHash,
       });
+      triggerTraceCascade("ok");
       await Promise.all([
         refreshAll(activeAddress),
         checkAccountFunded(wallet.address).then(setWalletBalance),
@@ -477,9 +645,17 @@ export default function App() {
 
   const handleRunTrySimulation = async (scenario: TryScenarioId) => {
     setTrySimLoading(scenario);
+    clearTraceTimers();
+    setTracePulse({ step: 1, mode: "running" });
+    const tRun = window.setTimeout(() => setTracePulse({ step: 2, mode: "running" }), 120);
+    traceTimersRef.current.push(tRun);
     try {
       const res = await simulateCrossContractError(scenario, activeAddress);
       setTrySimResult(res);
+      triggerTraceCascade(
+        "caught",
+        scenario === "non_admin_accrue" ? 4 : 3
+      );
     } finally {
       setTrySimLoading(null);
     }
@@ -542,18 +718,24 @@ export default function App() {
           </div>
 
           <nav className="topbar-nav" aria-label="Navegación principal">
-            <a href="#boveda" className="nav-link">
-              Bóveda
-            </a>
-            <a href="#simulador" className="nav-link">
-              Simulador
-            </a>
-            <a href="#contratos" className="nav-link">
-              Contratos
-            </a>
-            <a href="#actividad" className="nav-link">
-              Actividad
-            </a>
+            {(
+              [
+                { id: "boveda", label: "Bóveda" },
+                { id: "simulador", label: "Simulador" },
+                { id: "contratos", label: "Contratos" },
+                { id: "actividad", label: "Actividad" },
+              ] as const
+            ).map((item) => (
+              <a
+                key={item.id}
+                href={`#${item.id}`}
+                className={`nav-link ${activeNav === item.id ? "nav-link--active" : ""}`}
+                aria-current={activeNav === item.id ? "location" : undefined}
+                onClick={(e) => handleNavigateSection(item.id, e)}
+              >
+                {item.label}
+              </a>
+            ))}
           </nav>
 
           <div className="topbar-actions">
@@ -712,10 +894,13 @@ export default function App() {
         </div>
       )}
 
-      <main className="desk-container" id="boveda">
+      <main className="desk-container">
         <section className="desk-split" aria-label="Mesa principal de la bóveda">
           {/* LEFT OPEN STAGE: Position + Share Price & APY + Interactive Curve */}
-          <div className="yield-plane">
+          <div
+            className={`yield-plane ${spotlightSection === "boveda" ? "section-spotlight" : ""}`}
+            id="boveda"
+          >
             <div>
               <div className="stage-header">
                 <div className="position-lead">
@@ -818,10 +1003,44 @@ export default function App() {
               simYieldXlm={simYieldXlm}
               onChangeSimYield={setSimYieldXlm}
               depositedXlm={position?.total_deposited ?? 0n}
+              userShares={position?.shares ?? 0n}
               currentUserValue={position?.current_value ?? 0n}
               projectedUserValue={accrueSimulation.nextUserValue}
               userDelta={accrueSimulation.userDelta}
+              simSpotlighted={spotlightSection === "simulador"}
             />
+
+            {/* Minimal Vault Composition Bar (Principal vs Accrued Yield + User Pool %) */}
+            <div className="vault-composition tabular" aria-label="Composición de la bóveda">
+              <div className="composition-meta">
+                <div className="composition-legend">
+                  <span className="comp-pill">
+                    <span className="comp-dot comp-dot--base" />
+                    <span>Capital {vaultComposition.principalPct.toFixed(1)}%</span>
+                  </span>
+                  <span className="comp-pill comp-pill--jade">
+                    <span className="comp-dot comp-dot--yield" />
+                    <span>Rendimiento {vaultComposition.yieldPct.toFixed(1)}%</span>
+                  </span>
+                </div>
+                <span className="comp-share">
+                  Tu cuota del vault:{" "}
+                  <strong>{vaultComposition.userPoolSharePct.toFixed(1)}%</strong>
+                </span>
+              </div>
+              <div className="composition-track" role="img" aria-label={`Capital ${vaultComposition.principalPct.toFixed(1)}%, rendimiento ${vaultComposition.yieldPct.toFixed(1)}%`}>
+                <div
+                  className="composition-seg composition-seg--principal"
+                  style={{ width: `${vaultComposition.principalPct}%` }}
+                />
+                {vaultComposition.yieldPct > 0 && (
+                  <div
+                    className="composition-seg composition-seg--yield"
+                    style={{ width: `${Math.max(vaultComposition.yieldPct, 1.5)}%` }}
+                  />
+                )}
+              </div>
+            </div>
 
             {/* Open 4-column summary strip (zero repeated cards) */}
             <div className="ledger-foot tabular">
@@ -1004,6 +1223,24 @@ export default function App() {
                     </span>
                   </div>
                   <div className="summary-row">
+                    <span className="summary-k">Posición tras operar</span>
+                    <span className="summary-v summary-v--delta tabular">
+                      <span>{formatXlm(postTradePreview.currentPositionStroops)}</span>
+                      <ArrowRight size={12} className="delta-arrow" />
+                      <strong
+                        className={
+                          postTradePreview.deltaStroops > 0n
+                            ? "delta-val--up"
+                            : postTradePreview.deltaStroops < 0n
+                              ? "delta-val--down"
+                              : ""
+                        }
+                      >
+                        {formatXlm(postTradePreview.nextPositionStroops)} XLM
+                      </strong>
+                    </span>
+                  </div>
+                  <div className="summary-row">
                     <span className="summary-k">Llamada en cadena</span>
                     <span className="summary-v summary-v--code mono">
                       {actionMode === "invest" ? "try_deposit()" : "try_withdraw()"}
@@ -1115,25 +1352,45 @@ export default function App() {
         >
           <div className="trace-top">
             <div className="trace-flow">
-              <span className="trace-step">
-                <span className="trace-n">1</span>
-                <span>Cuenta</span>
-              </span>
-              <span className="trace-sep" aria-hidden="true">/</span>
-              <span className="trace-step trace-step--active">
-                <span className="trace-n">2</span>
-                <span className="mono">BovedaInvestor</span>
-              </span>
-              <span className="trace-sep" aria-hidden="true">/</span>
-              <span className="trace-step trace-step--active">
-                <span className="trace-n">3</span>
-                <span className="mono">authorize_as_current_contract + try_*</span>
-              </span>
-              <span className="trace-sep" aria-hidden="true">/</span>
-              <span className="trace-step">
-                <span className="trace-n">4</span>
-                <span className="mono">BovedaVault + XLM SAC</span>
-              </span>
+              {(
+                [
+                  { n: 1, label: "Cuenta", mono: false },
+                  { n: 2, label: "BovedaInvestor", mono: true },
+                  { n: 3, label: "authorize_as_current_contract + try_*", mono: true },
+                  { n: 4, label: "BovedaVault + XLM SAC", mono: true },
+                ] as const
+              ).map((node, idx) => {
+                const isReached = tracePulse.step >= node.n;
+                const isCaught =
+                  tracePulse.mode === "caught" && tracePulse.caughtNode === node.n;
+                const isDefaultActive =
+                  tracePulse.mode === "idle" && (node.n === 2 || node.n === 3);
+                const wireLit = tracePulse.step > node.n;
+                return (
+                  <div key={node.n} className="trace-node-group">
+                    <span
+                      className={`trace-step ${
+                        isCaught
+                          ? "trace-step--caught"
+                          : isReached
+                            ? "trace-step--lit"
+                            : isDefaultActive
+                              ? "trace-step--active"
+                              : ""
+                      }`}
+                    >
+                      <span className="trace-n">{node.n}</span>
+                      <span className={node.mono ? "mono" : ""}>{node.label}</span>
+                    </span>
+                    {idx < 3 && (
+                      <span
+                        className={`trace-wire ${wireLit ? "trace-wire--lit" : ""}`}
+                        aria-hidden="true"
+                      />
+                    )}
+                  </div>
+                );
+              })}
             </div>
 
             <div className="trace-actions" role="group" aria-label="Simular errores en Soroban RPC sin gas">
@@ -1180,7 +1437,10 @@ export default function App() {
 
         {/* Open Two-Column Verification Band */}
         <section className="audit-split" aria-label="Contratos y actividad en cadena">
-          <div className="audit-col" id="contratos">
+          <div
+            className={`audit-col ${spotlightSection === "contratos" ? "section-spotlight" : ""}`}
+            id="contratos"
+          >
             <h2 className="audit-heading">Contratos desplegados en Testnet</h2>
             <ul className="contract-list">
               <li className="contract-row">
@@ -1275,21 +1535,64 @@ export default function App() {
             </ul>
           </div>
 
-          <div className="audit-col" id="actividad">
-            <h2 className="audit-heading">Actividad reciente en cadena</h2>
-            {events.length === 0 ? (
+          <div
+            className={`audit-col ${spotlightSection === "actividad" ? "section-spotlight" : ""}`}
+            id="actividad"
+          >
+            <div className="audit-heading-row">
+              <h2 className="audit-heading">Actividad reciente en cadena</h2>
+              <div className="activity-filters" role="group" aria-label="Filtrar actividad">
+                {(
+                  [
+                    { id: "all", label: "Todos" },
+                    { id: "yield", label: "Rendimientos" },
+                    { id: "trades", label: "Operaciones" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    className={`filter-pill ${
+                      activityFilter === tab.id ? "filter-pill--active" : ""
+                    }`}
+                    onClick={() => setActivityFilter(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            {filteredEvents.length === 0 ? (
               <div className="empty-note">
                 {isLoading
                   ? "Consultando actividad reciente en Stellar Testnet..."
-                  : "Todavía no hay movimientos recientes en esta ventana de bloques."}
+                  : events.length === 0
+                    ? "Todavía no hay movimientos recientes en esta ventana de bloques."
+                    : "No hay eventos en esta categoría todavía."}
               </div>
             ) : (
               <ul className="event-list">
-                {events.map((ev) => (
+                {filteredEvents.map((ev) => (
                   <li key={ev.id} className="event-row">
-                    <div>
-                      <div className="event-headline tabular">{ev.headline}</div>
-                      <div className="event-detail tabular">{ev.detail}</div>
+                    <div className="event-main">
+                      <span
+                        className={`event-badge event-badge--${ev.kind}`}
+                        aria-hidden="true"
+                      >
+                        {ev.kind === "accrue" ? (
+                          <TrendingUp size={12} />
+                        ) : ev.kind === "invest" ? (
+                          <ArrowDownLeft size={12} />
+                        ) : ev.kind === "withdraw" ? (
+                          <ArrowUpRight size={12} />
+                        ) : (
+                          <Pause size={11} />
+                        )}
+                      </span>
+                      <div>
+                        <div className="event-headline tabular">{ev.headline}</div>
+                        <div className="event-detail tabular">{ev.detail}</div>
+                      </div>
                     </div>
                     <div className="event-meta mono tabular">
                       <div>#{ev.ledger}</div>

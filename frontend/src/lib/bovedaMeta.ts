@@ -90,6 +90,23 @@ export interface TrySimulationResult {
   latencyMs: number;
 }
 
+export interface VaultComposition {
+  principalStroops: bigint;
+  yieldStroops: bigint;
+  principalPct: number;
+  yieldPct: number;
+  userPoolSharePct: number;
+}
+
+export interface PostTradePreview {
+  currentPositionStroops: bigint;
+  nextPositionStroops: bigint;
+  deltaStroops: bigint;
+  nextSharesStroops: bigint;
+}
+
+export type ActivityFilter = "all" | "yield" | "trades";
+
 export function stroopsToXlm(stroops: bigint | number): number {
   return Number(stroops) / STROOPS_PER_XLM;
 }
@@ -397,4 +414,108 @@ export function validateTradeInput(params: {
   }
 
   return { valid: true, reason: null };
+}
+
+/**
+ * Splits Vault TVL into Principal vs. Accrued Yield and computes the user's exact pool ownership %.
+ */
+export function computeVaultComposition(
+  totalAssetsStroops: bigint,
+  totalYieldAccruedStroops: bigint,
+  userSharesStroops: bigint,
+  totalSharesStroops: bigint
+): VaultComposition {
+  const safeAssets = totalAssetsStroops > 0n ? totalAssetsStroops : 0n;
+  const rawYield = totalYieldAccruedStroops > 0n ? totalYieldAccruedStroops : 0n;
+  const yieldStroops = rawYield > safeAssets ? safeAssets : rawYield;
+  const principalStroops = safeAssets - yieldStroops;
+
+  let yieldPct = 0;
+  let principalPct = safeAssets > 0n ? 100 : 0;
+  if (safeAssets > 0n) {
+    const yieldBps = (yieldStroops * 10_000n) / safeAssets;
+    yieldPct = Number(yieldBps) / 100;
+    principalPct = Number(10_000n - yieldBps) / 100;
+  }
+
+  let userPoolSharePct = 0;
+  if (totalSharesStroops > 0n && userSharesStroops > 0n) {
+    const clampedShares =
+      userSharesStroops > totalSharesStroops ? totalSharesStroops : userSharesStroops;
+    const shareBps = (clampedShares * 10_000n) / totalSharesStroops;
+    userPoolSharePct = Number(shareBps) / 100;
+  }
+
+  return {
+    principalStroops,
+    yieldStroops,
+    principalPct,
+    yieldPct,
+    userPoolSharePct,
+  };
+}
+
+/**
+ * Computes the user's projected position value and shares immediately after executing an order.
+ */
+export function computePostTradePreview(params: {
+  mode: "invest" | "withdraw";
+  currentPositionStroops: bigint;
+  userSharesStroops: bigint;
+  inputStroops: bigint;
+  estimatedOutputStroops: bigint;
+}): PostTradePreview {
+  const {
+    mode,
+    currentPositionStroops,
+    userSharesStroops,
+    inputStroops,
+    estimatedOutputStroops,
+  } = params;
+
+  if (inputStroops <= 0n || estimatedOutputStroops <= 0n) {
+    return {
+      currentPositionStroops,
+      nextPositionStroops: currentPositionStroops,
+      deltaStroops: 0n,
+      nextSharesStroops: userSharesStroops,
+    };
+  }
+
+  if (mode === "invest") {
+    return {
+      currentPositionStroops,
+      nextPositionStroops: currentPositionStroops + inputStroops,
+      deltaStroops: inputStroops,
+      nextSharesStroops: userSharesStroops + estimatedOutputStroops,
+    };
+  }
+
+  const nextPositionStroops =
+    currentPositionStroops > estimatedOutputStroops
+      ? currentPositionStroops - estimatedOutputStroops
+      : 0n;
+  const nextSharesStroops =
+    userSharesStroops > inputStroops ? userSharesStroops - inputStroops : 0n;
+
+  return {
+    currentPositionStroops,
+    nextPositionStroops,
+    deltaStroops: nextPositionStroops - currentPositionStroops,
+    nextSharesStroops,
+  };
+}
+
+/**
+ * Filters decoded on-chain Vault/Investor events by category.
+ */
+export function filterVaultEvents(
+  events: VaultActivityEvent[],
+  filter: ActivityFilter
+): VaultActivityEvent[] {
+  if (filter === "all") return events;
+  if (filter === "yield") {
+    return events.filter((ev) => ev.kind === "accrue");
+  }
+  return events.filter((ev) => ev.kind === "invest" || ev.kind === "withdraw");
 }

@@ -8,7 +8,10 @@ import {
   PRICE_SCALE,
   STROOPS_PER_XLM,
   buildPriceHistory,
+  computePostTradePreview,
   computeSolvencyStatus,
+  computeVaultComposition,
+  filterVaultEvents,
   formatApyPercent,
   formatSharePrice,
   formatXlm,
@@ -353,5 +356,92 @@ describe("computeSolvencyStatus against Native XLM SAC balance", () => {
     const unverified = computeSolvencyStatus(null, xlmToStroops(105));
     assert.equal(unverified.verified, false);
     assert.equal(unverified.sacBalanceStroops, null);
+  });
+});
+
+describe("computeVaultComposition, computePostTradePreview & filterVaultEvents", () => {
+  it("splits TVL into principal vs accrued yield and computes exact user pool share", () => {
+    const comp = computeVaultComposition(
+      xlmToStroops(105),
+      xlmToStroops(5),
+      xlmToStroops(100),
+      xlmToStroops(100)
+    );
+    assert.equal(comp.principalStroops, xlmToStroops(100));
+    assert.equal(comp.yieldStroops, xlmToStroops(5));
+    assert.equal(comp.yieldPct, 4.76);
+    assert.equal(comp.principalPct, 95.24);
+    assert.equal(comp.userPoolSharePct, 100);
+
+    const partial = computeVaultComposition(
+      xlmToStroops(200),
+      xlmToStroops(20),
+      xlmToStroops(50),
+      xlmToStroops(200)
+    );
+    assert.equal(partial.yieldPct, 10);
+    assert.equal(partial.principalPct, 90);
+    assert.equal(partial.userPoolSharePct, 25);
+
+    const empty = computeVaultComposition(0n, 0n, 0n, 0n);
+    assert.equal(empty.principalPct, 0);
+    assert.equal(empty.yieldPct, 0);
+    assert.equal(empty.userPoolSharePct, 0);
+  });
+
+  it("computes accurate before -> after position previews for invest and withdraw", () => {
+    const investPreview = computePostTradePreview({
+      mode: "invest",
+      currentPositionStroops: xlmToStroops(105),
+      userSharesStroops: xlmToStroops(100),
+      inputStroops: xlmToStroops(100),
+      estimatedOutputStroops: 952_380_952n,
+    });
+    assert.equal(investPreview.nextPositionStroops, xlmToStroops(205));
+    assert.equal(investPreview.deltaStroops, xlmToStroops(100));
+    assert.equal(investPreview.nextSharesStroops, 1_952_380_952n);
+
+    const withdrawPreview = computePostTradePreview({
+      mode: "withdraw",
+      currentPositionStroops: xlmToStroops(105),
+      userSharesStroops: xlmToStroops(100),
+      inputStroops: xlmToStroops(50),
+      estimatedOutputStroops: xlmToStroops(52.5),
+    });
+    assert.equal(withdrawPreview.nextPositionStroops, xlmToStroops(52.5));
+    assert.equal(withdrawPreview.deltaStroops, -xlmToStroops(52.5));
+    assert.equal(withdrawPreview.nextSharesStroops, xlmToStroops(50));
+  });
+
+  it("filters on-chain events by all, yield, and trades", () => {
+    const mixed: VaultActivityEvent[] = [
+      ...INITIAL_TESTNET_EVENTS,
+      {
+        id: "w-1",
+        ledger: 1_482_050,
+        source: "investor",
+        kind: "withdraw",
+        headline: "Retiro",
+        detail: "50 shares",
+      },
+      {
+        id: "p-1",
+        ledger: 1_482_060,
+        source: "vault",
+        kind: "pause",
+        headline: "Bóveda pausada",
+        detail: "Solo retiros",
+      },
+    ];
+
+    assert.equal(filterVaultEvents(mixed, "all").length, 4);
+    assert.deepEqual(
+      filterVaultEvents(mixed, "yield").map((e) => e.kind),
+      ["accrue"]
+    );
+    assert.deepEqual(
+      filterVaultEvents(mixed, "trades").map((e) => e.kind),
+      ["invest", "withdraw"]
+    );
   });
 });

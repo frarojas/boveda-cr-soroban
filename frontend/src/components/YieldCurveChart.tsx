@@ -15,9 +15,22 @@ interface YieldCurveChartProps {
   simYieldXlm: number;
   onChangeSimYield: (xlm: number) => void;
   depositedXlm: bigint;
+  userShares: bigint;
   currentUserValue: bigint;
   projectedUserValue: bigint;
   userDelta: bigint;
+  simSpotlighted?: boolean;
+}
+
+interface PlottedNode {
+  key: string;
+  x: number;
+  y: number;
+  label: string;
+  priceScaled: bigint;
+  ledger?: number;
+  stage: ChartStage;
+  isProjected?: boolean;
 }
 
 const QUICK_YIELDS = [1, 5, 10, 25];
@@ -29,12 +42,15 @@ export function YieldCurveChart({
   simYieldXlm,
   onChangeSimYield,
   depositedXlm,
+  userShares,
   currentUserValue,
   projectedUserValue,
   userDelta,
+  simSpotlighted = false,
 }: YieldCurveChartProps) {
   const gradId = useId().replace(/:/g, "");
   const [focusedStage, setFocusedStage] = useState<ChartStage>("simulated");
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
 
   const realized =
     historyPoints.length >= 2
@@ -72,7 +88,7 @@ export function YieldCurveChart({
     padTop + plotH - ((val - yMin) / yRange) * plotH;
 
   const x0 = padLeft;
-  // Realized history occupies left 52% when multi-step, or 46% for 2 points
+  // Realized history occupies left 54% when multi-step, or 46% for 2 points
   const realizedSpanW = realized.length > 2 ? plotW * 0.54 : plotW * 0.46;
   const xActual = padLeft + realizedSpanW;
   const xSim = padLeft + plotW;
@@ -91,6 +107,32 @@ export function YieldCurveChart({
   const ySim = mapY(simPrice);
   const baselineY = padTop + plotH;
 
+  const allNodes: PlottedNode[] = [
+    ...realizedCoords.map((c, idx) => ({
+      key: `real-${idx}-${c.point.ledger ?? idx}`,
+      x: c.x,
+      y: c.y,
+      label: c.point.label,
+      priceScaled: c.point.priceScaled,
+      ledger: c.point.ledger,
+      stage: (idx === 0 ? "deposit" : "actual") as ChartStage,
+    })),
+    {
+      key: "projected",
+      x: xSim,
+      y: ySim,
+      label: `Proyectado (+${simYieldXlm} XLM)`,
+      priceScaled: projectedPriceScaled,
+      stage: "simulated",
+      isProjected: true,
+    },
+  ];
+
+  const hoveredNode =
+    hoveredIdx !== null && hoveredIdx >= 0 && hoveredIdx < allNodes.length
+      ? allNodes[hoveredIdx]
+      : null;
+
   const polylineStr = realizedCoords
     .map((c) => `${c.x.toFixed(1)},${c.y.toFixed(1)}`)
     .join(" ");
@@ -104,6 +146,35 @@ export function YieldCurveChart({
 
   const hasUserPosition = depositedXlm > 0n || currentUserValue > 0n;
   const sample100ProjectedXlm = (100 * simPrice).toFixed(2);
+
+  const computeNodeUserValue = (node: PlottedNode): string => {
+    if (!hasUserPosition || userShares <= 0n) {
+      const sampleVal = (100 * Number(node.priceScaled)) / PRICE_SCALE;
+      return `100 XLM → ${sampleVal.toFixed(2)} XLM`;
+    }
+    if (node.isProjected) {
+      return `${formatXlm(projectedUserValue)} XLM`;
+    }
+    const valStroops = (userShares * node.priceScaled) / BigInt(PRICE_SCALE);
+    return `${formatXlm(valStroops)} XLM`;
+  };
+
+  const handleSvgPointerMove = (e: React.PointerEvent<SVGSVGElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const svgX = ((e.clientX - rect.left) / rect.width) * width;
+    let nearest = 0;
+    let minDist = Infinity;
+    for (let i = 0; i < allNodes.length; i++) {
+      const dist = Math.abs(allNodes[i].x - svgX);
+      if (dist < minDist) {
+        minDist = dist;
+        nearest = i;
+      }
+    }
+    setHoveredIdx(nearest);
+    setFocusedStage(allNodes[nearest].stage);
+  };
 
   const activeCaption = (() => {
     if (!hasUserPosition) {
@@ -135,17 +206,48 @@ export function YieldCurveChart({
     };
   })();
 
+  const tooltipLeftPct = hoveredNode
+    ? Math.min(78, Math.max(18, (hoveredNode.x / width) * 100))
+    : 50;
+
   return (
     <div
       className="yield-stage"
       aria-label={`Curva de precio por share: base ${basePrice.toFixed(4)} XLM, actual ${formatSharePrice(currentPriceScaled)} XLM, proyectado ${formatSharePrice(projectedPriceScaled)} XLM`}
     >
-      <div className="yield-canvas">
+      <div
+        className="yield-canvas"
+        onMouseLeave={() => setHoveredIdx(null)}
+      >
+        {hoveredNode && (
+          <div
+            className="chart-tooltip tabular"
+            style={{ left: `${tooltipLeftPct}%` }}
+            role="status"
+          >
+            <div className="chart-tooltip-head">
+              <span>{hoveredNode.label}</span>
+              {hoveredNode.ledger && (
+                <span className="chart-tooltip-ledger mono">#{hoveredNode.ledger}</span>
+              )}
+            </div>
+            <div className="chart-tooltip-body">
+              <strong className={hoveredNode.isProjected ? "chart-tooltip-jade" : ""}>
+                {formatSharePrice(hoveredNode.priceScaled)} XLM/share
+              </strong>
+              <span className="chart-tooltip-sep">·</span>
+              <span>{computeNodeUserValue(hoveredNode)}</span>
+            </div>
+          </div>
+        )}
+
         <svg
-          className="yield-svg"
+          className="yield-svg yield-svg--interactive"
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           preserveAspectRatio="xMidYMid meet"
+          onPointerMove={handleSvgPointerMove}
+          onPointerLeave={() => setHoveredIdx(null)}
         >
           <defs>
             <linearGradient id={`area-${gradId}`} x1="0" y1="0" x2="0" y2="1">
@@ -169,6 +271,29 @@ export function YieldCurveChart({
             strokeWidth="1"
             strokeDasharray="2 3"
           />
+
+          {/* Interactive hover crosshair */}
+          {hoveredNode && (
+            <g className="chart-crosshair" pointerEvents="none">
+              <line
+                x1={hoveredNode.x}
+                y1={padTop - 6}
+                x2={hoveredNode.x}
+                y2={baselineY}
+                stroke="#28b873"
+                strokeOpacity="0.65"
+                strokeWidth="1"
+                strokeDasharray="2 3"
+              />
+              <circle
+                cx={hoveredNode.x}
+                cy={hoveredNode.y}
+                r="10"
+                fill="#28b873"
+                fillOpacity="0.22"
+              />
+            </g>
+          )}
 
           {/* Soft jade wash under realized trajectory */}
           <path d={areaPath} fill={`url(#area-${gradId})`} className="curve-motion" />
@@ -248,32 +373,34 @@ export function YieldCurveChart({
             className="curve-motion"
           />
 
-          {/* Desktop point labels */}
-          <text
-            x={x0}
-            y={y0 - 16}
-            className="curve-label curve-label--muted curve-desktop-only"
-          >
-            {basePrice.toFixed(4)}
-          </text>
+          {/* Desktop point labels (dim slightly while tooltip is open so they never clash) */}
+          <g style={{ opacity: hoveredNode ? 0.32 : 1, transition: "opacity 140ms ease" }}>
+            <text
+              x={x0}
+              y={y0 - 16}
+              className="curve-label curve-label--muted curve-desktop-only"
+            >
+              {basePrice.toFixed(4)}
+            </text>
 
-          <text
-            x={xActual}
-            y={Math.max(16, yActual - 16)}
-            textAnchor="middle"
-            className="curve-label curve-label--primary curve-desktop-only"
-          >
-            {formatSharePrice(currentPriceScaled)} actual
-          </text>
+            <text
+              x={xActual}
+              y={Math.max(16, yActual - 16)}
+              textAnchor="middle"
+              className="curve-label curve-label--primary curve-desktop-only"
+            >
+              {formatSharePrice(currentPriceScaled)} actual
+            </text>
 
-          <text
-            x={xSim - 2}
-            y={Math.max(16, ySim - 15)}
-            textAnchor="end"
-            className="curve-label curve-label--projected curve-desktop-only"
-          >
-            {formatSharePrice(projectedPriceScaled)} (+{simYieldXlm} XLM)
-          </text>
+            <text
+              x={xSim - 2}
+              y={Math.max(16, ySim - 15)}
+              textAnchor="end"
+              className="curve-label curve-label--projected curve-desktop-only"
+            >
+              {formatSharePrice(projectedPriceScaled)} (+{simYieldXlm} XLM)
+            </text>
+          </g>
 
           {/* Right Y-axis ticks */}
           <text x={width - 2} y={ySim + 4} textAnchor="end" className="curve-axis curve-desktop-only">
@@ -297,7 +424,11 @@ export function YieldCurveChart({
         <button
           type="button"
           className={`stage-btn tabular ${focusedStage === "deposit" ? "stage-btn--active" : ""}`}
-          onMouseEnter={() => setFocusedStage("deposit")}
+          onMouseEnter={() => {
+            setFocusedStage("deposit");
+            setHoveredIdx(0);
+          }}
+          onMouseLeave={() => setHoveredIdx(null)}
           onFocus={() => setFocusedStage("deposit")}
           onClick={() => setFocusedStage("deposit")}
         >
@@ -307,7 +438,11 @@ export function YieldCurveChart({
         <button
           type="button"
           className={`stage-btn tabular ${focusedStage === "actual" ? "stage-btn--active" : ""}`}
-          onMouseEnter={() => setFocusedStage("actual")}
+          onMouseEnter={() => {
+            setFocusedStage("actual");
+            setHoveredIdx(realizedCoords.length - 1);
+          }}
+          onMouseLeave={() => setHoveredIdx(null)}
           onFocus={() => setFocusedStage("actual")}
           onClick={() => setFocusedStage("actual")}
         >
@@ -317,7 +452,11 @@ export function YieldCurveChart({
         <button
           type="button"
           className={`stage-btn tabular ${focusedStage === "simulated" ? "stage-btn--active" : ""}`}
-          onMouseEnter={() => setFocusedStage("simulated")}
+          onMouseEnter={() => {
+            setFocusedStage("simulated");
+            setHoveredIdx(allNodes.length - 1);
+          }}
+          onMouseLeave={() => setHoveredIdx(null)}
           onFocus={() => setFocusedStage("simulated")}
           onClick={() => setFocusedStage("simulated")}
         >
@@ -329,7 +468,10 @@ export function YieldCurveChart({
       </div>
 
       {/* Live readout + Interactive accrue scrubber */}
-      <div className="scrubber-block" id="simulador">
+      <div
+        className={`scrubber-block ${simSpotlighted ? "section-spotlight" : ""}`}
+        id="simulador"
+      >
         <div className="scrubber-readout tabular">
           <span className="scrubber-copy">
             {activeCaption.label}: <strong>{activeCaption.value}</strong>
