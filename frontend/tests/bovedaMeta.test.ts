@@ -8,6 +8,7 @@ import {
   PRICE_SCALE,
   STROOPS_PER_XLM,
   buildPriceHistory,
+  computeSolvencyStatus,
   formatApyPercent,
   formatSharePrice,
   formatXlm,
@@ -321,5 +322,36 @@ describe("validateTradeInput pre-flight guardrails", () => {
     });
     assert.equal(overWithdraw.valid, false);
     assert.match(overWithdraw.reason ?? "", /Excede tus shares/i);
+  });
+});
+
+describe("computeSolvencyStatus against Native XLM SAC balance", () => {
+  it("reports 100% verified solvency when SAC balance matches total_assets", () => {
+    const status = computeSolvencyStatus(xlmToStroops(105), xlmToStroops(105));
+    assert.equal(status.verified, true);
+    assert.equal(status.solvent, true);
+    assert.equal(status.ratioPct, 100);
+  });
+
+  it("reports >100% solvency when extra XLM exists and flags shortfall when SAC < total_assets", () => {
+    const over = computeSolvencyStatus(xlmToStroops(110), xlmToStroops(100));
+    assert.equal(over.solvent, true);
+    assert.equal(over.ratioPct, 110);
+
+    const short = computeSolvencyStatus(xlmToStroops(95), xlmToStroops(100));
+    assert.equal(short.verified, true);
+    assert.equal(short.solvent, false);
+    assert.equal(short.ratioPct, 95);
+  });
+
+  it("handles empty vault and unverified RPC fallback gracefully", () => {
+    const empty = computeSolvencyStatus(0n, 0n);
+    assert.equal(empty.verified, true);
+    assert.equal(empty.solvent, true);
+    assert.equal(empty.ratioPct, 100);
+
+    const unverified = computeSolvencyStatus(null, xlmToStroops(105));
+    assert.equal(unverified.verified, false);
+    assert.equal(unverified.sacBalanceStroops, null);
   });
 });

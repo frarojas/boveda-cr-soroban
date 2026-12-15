@@ -71,6 +71,25 @@ export interface TradeValidationResult {
   reason: string | null;
 }
 
+export interface SolvencyStatus {
+  verified: boolean;
+  solvent: boolean;
+  ratioPct: number;
+  sacBalanceStroops: bigint | null;
+}
+
+export type TryScenarioId = "invalid_amount" | "insufficient_shares" | "non_admin_accrue";
+
+export interface TrySimulationResult {
+  scenario: TryScenarioId;
+  method: string;
+  expectedCode: string;
+  rawError: string;
+  friendlyMessage: string;
+  passedAsExpected: boolean;
+  latencyMs: number;
+}
+
 export function stroopsToXlm(stroops: bigint | number): number {
   return Number(stroops) / STROOPS_PER_XLM;
 }
@@ -270,6 +289,40 @@ export function buildPriceHistory(
   }
 
   return points;
+}
+
+/**
+ * Compares the live Native XLM SAC balance of the Vault contract against `vault.total_assets`
+ * to prove on-chain solvency directly from the token contract.
+ */
+export function computeSolvencyStatus(
+  sacBalanceStroops: bigint | null,
+  totalAssetsStroops: bigint
+): SolvencyStatus {
+  if (sacBalanceStroops === null) {
+    return {
+      verified: false,
+      solvent: true,
+      ratioPct: 100,
+      sacBalanceStroops: null,
+    };
+  }
+  if (totalAssetsStroops <= 0n) {
+    return {
+      verified: true,
+      solvent: sacBalanceStroops >= 0n,
+      ratioPct: 100,
+      sacBalanceStroops,
+    };
+  }
+  const ratioBps = (sacBalanceStroops * 10_000n) / totalAssetsStroops;
+  const ratioPct = Number(ratioBps) / 100;
+  return {
+    verified: true,
+    solvent: sacBalanceStroops >= totalAssetsStroops,
+    ratioPct: Number.isFinite(ratioPct) ? ratioPct : 100,
+    sacBalanceStroops,
+  };
 }
 
 /**

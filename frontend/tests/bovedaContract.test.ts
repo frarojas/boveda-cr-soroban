@@ -1,13 +1,15 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { StrKey } from "@stellar/stellar-sdk";
+import { Keypair, StrKey, TransactionBuilder, Operation, Asset, Account } from "@stellar/stellar-sdk";
 import {
   DEMO_ADMIN_ADDRESS,
   INVESTOR_CONTRACT_ID,
   NATIVE_XLM_SAC_ID,
+  NETWORK_PASSPHRASE,
   VAULT_CONTRACT_ID,
   decodeVaultEvent,
   deduplicateVaultEvents,
+  makeKeypairSigner,
   mapContractError,
   type VaultActivityEvent,
 } from "../src/lib/bovedaContract.ts";
@@ -248,5 +250,32 @@ describe("decodeVaultEvent & deduplicateVaultEvents", () => {
       result.map((e) => e.id),
       ["1", "3", "4"]
     );
+  });
+});
+
+describe("ephemeral Testnet keypair signer", () => {
+  it("signs a Stellar Testnet transaction XDR with the ephemeral Keypair", async () => {
+    const kp = Keypair.random();
+    const account = new Account(kp.publicKey(), "1");
+    const tx = new TransactionBuilder(account, {
+      fee: "100",
+      networkPassphrase: NETWORK_PASSPHRASE,
+    })
+      .addOperation(
+        Operation.payment({
+          destination: DEMO_ADMIN_ADDRESS,
+          asset: Asset.native(),
+          amount: "1",
+        })
+      )
+      .setTimeout(30)
+      .build();
+
+    const signer = makeKeypairSigner(kp);
+    const { signedTxXdr, signerAddress } = await signer(tx.toXDR());
+    assert.equal(signerAddress, kp.publicKey());
+
+    const parsed = TransactionBuilder.fromXDR(signedTxXdr, NETWORK_PASSPHRASE);
+    assert.equal(parsed.signatures.length, 1);
   });
 });

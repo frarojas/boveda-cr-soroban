@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   Check,
@@ -10,7 +10,9 @@ import {
   Pause,
   Play,
   RefreshCw,
+  ShieldCheck,
   Wallet,
+  Zap,
 } from "lucide-react";
 import { YieldCurveChart } from "./components/YieldCurveChart";
 import { useStellarWallet } from "./hooks/useStellarWallet";
@@ -30,6 +32,7 @@ import {
   accrueYieldTx,
   buildPriceHistory,
   checkAccountFunded,
+  computeSolvencyStatus,
   fetchPositionReport,
   fetchRecentVaultEvents,
   fetchVaultOverview,
@@ -44,12 +47,15 @@ import {
   setVaultPausedTx,
   shortenAddress,
   simulateAccrueImpact,
+  simulateCrossContractError,
   stroopsToXlm,
   validateTradeInput,
   withdrawTx,
   xlmToStroops,
   type RawPositionReport,
   type RawVaultState,
+  type TryScenarioId,
+  type TrySimulationResult,
   type VaultActivityEvent,
 } from "./lib/bovedaContract";
 
@@ -69,6 +75,9 @@ export default function App() {
   const [vaultState, setVaultState] = useState<RawVaultState | null>(
     INITIAL_TESTNET_VAULT_STATE
   );
+  const [vaultSacBalance, setVaultSacBalance] = useState<bigint | null>(
+    INITIAL_TESTNET_VAULT_STATE.total_assets
+  );
   const [investorCount, setInvestorCount] = useState<number>(1);
   const [position, setPosition] = useState<RawPositionReport | null>(
     INITIAL_TESTNET_POSITION
@@ -77,6 +86,11 @@ export default function App() {
     INITIAL_TESTNET_EVENTS
   );
   const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
+  const [priceJumpPulse, setPriceJumpPulse] = useState<boolean>(false);
+  const prevPriceRef = useRef<bigint | null>(null);
+
+  const [trySimLoading, setTrySimLoading] = useState<TryScenarioId | null>(null);
+  const [trySimResult, setTrySimResult] = useState<TrySimulationResult | null>(null);
 
   const [inspectAddress, setInspectAddress] = useState<string>(DEMO_ADMIN_ADDRESS);
   const [inspectDraft, setInspectDraft] = useState<string>(DEMO_ADMIN_ADDRESS);
@@ -117,7 +131,21 @@ export default function App() {
         fetchPositionReport(targetAddr),
         fetchRecentVaultEvents(10),
       ]);
+      const nextPrice = overview.vault.price_per_share;
+      if (prevPriceRef.current !== null && nextPrice > prevPriceRef.current) {
+        const prevStr = formatSharePrice(prevPriceRef.current);
+        const nextStr = formatSharePrice(nextPrice);
+        setPriceJumpPulse(true);
+        window.setTimeout(() => setPriceJumpPulse(false), 2600);
+        setNotice({
+          kind: "ok",
+          text: `Rendimiento detectado en cadena: precio por share subió de ${prevStr} a ${nextStr} XLM.`,
+        });
+      }
+      prevPriceRef.current = nextPrice;
+
       setVaultState(overview.vault);
+      setVaultSacBalance(overview.vaultSacBalance);
       setInvestorCount(overview.investorCount);
       setPosition(pos);
       if (recentEvents.length > 0) {
@@ -223,6 +251,15 @@ export default function App() {
         vaultState?.price_per_share ?? BigInt(PRICE_SCALE)
       ),
     [events, vaultState]
+  );
+
+  const solvency = useMemo(
+    () =>
+      computeSolvencyStatus(
+        vaultSacBalance,
+        vaultState?.total_assets ?? 0n
+      ),
+    [vaultSacBalance, vaultState]
   );
 
   const tradeValidation = useMemo(
@@ -438,6 +475,16 @@ export default function App() {
     }
   };
 
+  const handleRunTrySimulation = async (scenario: TryScenarioId) => {
+    setTrySimLoading(scenario);
+    try {
+      const res = await simulateCrossContractError(scenario, activeAddress);
+      setTrySimResult(res);
+    } finally {
+      setTrySimLoading(null);
+    }
+  };
+
   const handleMaxInvest = () => {
     if (walletBalance && walletBalance.xlmBalance > 2) {
       const safeMax = Math.max(0.1, walletBalance.xlmBalance - 2);
@@ -539,7 +586,11 @@ export default function App() {
             {wallet.address ? (
               <>
                 <div className="wallet-readout">
-                  <Wallet size={14} />
+                  {wallet.walletMode === "ephemeral" ? (
+                    <span className="ephemeral-tag">Efímera</span>
+                  ) : (
+                    <Wallet size={14} />
+                  )}
                   <span className="mono">{shortenAddress(wallet.address, 4, 4)}</span>
                   {walletBalance && (
                     <span className="wallet-bal tabular">
@@ -576,17 +627,33 @@ export default function App() {
                 </button>
               </>
             ) : (
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => void wallet.connect()}
-                disabled={wallet.isConnecting}
-              >
-                <Wallet size={14} />
-                <span>
-                  {wallet.isConnecting ? "Conectando..." : "Conectar wallet"}
-                </span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-ephemeral"
+                  onClick={() => void wallet.connectEphemeral()}
+                  disabled={wallet.isCreatingEphemeral || wallet.isConnecting}
+                  title="Genera y fondea automáticamente una cuenta efímera en Stellar Testnet con Friendbot para probar sin Freighter"
+                >
+                  <Zap size={13} />
+                  <span>
+                    {wallet.isCreatingEphemeral
+                      ? "Fondeando Testnet..."
+                      : "Probar sin wallet"}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void wallet.connect()}
+                  disabled={wallet.isConnecting || wallet.isCreatingEphemeral}
+                >
+                  <Wallet size={14} />
+                  <span>
+                    {wallet.isConnecting ? "Conectando..." : "Conectar wallet"}
+                  </span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -668,7 +735,9 @@ export default function App() {
                   </div>
 
                   <div className="position-figure-row">
-                    <div className="position-figure tabular">
+                    <div
+                      className={`position-figure tabular ${priceJumpPulse ? "price-pulse" : ""}`}
+                    >
                       {position ? formatXlm(position.current_value) : "0.00"}
                       <span className="position-unit">XLM</span>
                     </div>
@@ -695,7 +764,9 @@ export default function App() {
                 <div className="headline-rates" aria-label="Tasas actuales de la bóveda">
                   <div className="rate-stat">
                     <span className="rate-label">Precio por share</span>
-                    <span className="rate-value tabular">
+                    <span
+                      className={`rate-value tabular ${priceJumpPulse ? "price-pulse" : ""}`}
+                    >
                       {vaultState
                         ? `${formatSharePrice(vaultState.price_per_share)} XLM`
                         : "1.0000 XLM"}
@@ -771,6 +842,15 @@ export default function App() {
                 <span className="ledger-v">
                   {vaultState ? `${formatXlm(vaultState.total_assets)} XLM` : "0.00 XLM"}
                 </span>
+                {solvency.verified && solvency.sacBalanceStroops !== null && (
+                  <span
+                    className="ledger-proof tabular"
+                    title="Solvencia verificada en vivo contra balance() del contrato XLM SAC en Stellar Testnet"
+                  >
+                    <ShieldCheck size={12} />
+                    <span>{solvency.ratioPct.toFixed(1)}% en XLM SAC</span>
+                  </span>
+                )}
               </div>
               <div className="ledger-item">
                 <span className="ledger-k">Rendimiento acumulado</span>
@@ -942,6 +1022,22 @@ export default function App() {
                 >
                   {primaryActionLabel}
                 </button>
+
+                {!wallet.address && (
+                  <button
+                    type="button"
+                    className="ephemeral-fallback"
+                    onClick={() => void wallet.connectEphemeral()}
+                    disabled={wallet.isCreatingEphemeral || wallet.isConnecting}
+                  >
+                    <Zap size={12} />
+                    <span>
+                      {wallet.isCreatingEphemeral
+                        ? "Creando y fondeando cuenta en Testnet..."
+                        : "O probá en 1 clic con cuenta efímera Testnet (Friendbot)"}
+                    </span>
+                  </button>
+                )}
               </form>
             </div>
 
@@ -1010,6 +1106,76 @@ export default function App() {
               </div>
             </div>
           </aside>
+        </section>
+
+        {/* Cross-Contract Call Tracer & Live RPC try_* Verification Strip */}
+        <section
+          className="trace-band"
+          aria-label="Flujo cross-contract y prueba en vivo de errores try_"
+        >
+          <div className="trace-top">
+            <div className="trace-flow">
+              <span className="trace-step">
+                <span className="trace-n">1</span>
+                <span>Cuenta</span>
+              </span>
+              <span className="trace-sep" aria-hidden="true">/</span>
+              <span className="trace-step trace-step--active">
+                <span className="trace-n">2</span>
+                <span className="mono">BovedaInvestor</span>
+              </span>
+              <span className="trace-sep" aria-hidden="true">/</span>
+              <span className="trace-step trace-step--active">
+                <span className="trace-n">3</span>
+                <span className="mono">authorize_as_current_contract + try_*</span>
+              </span>
+              <span className="trace-sep" aria-hidden="true">/</span>
+              <span className="trace-step">
+                <span className="trace-n">4</span>
+                <span className="mono">BovedaVault + XLM SAC</span>
+              </span>
+            </div>
+
+            <div className="trace-actions" role="group" aria-label="Simular errores en Soroban RPC sin gas">
+              <span className="trace-actions-label">Probar captura en RPC:</span>
+              <button
+                type="button"
+                className="mini-btn"
+                disabled={trySimLoading !== null}
+                onClick={() => void handleRunTrySimulation("invalid_amount")}
+              >
+                {trySimLoading === "invalid_amount" ? "Simulando..." : "Monto 0"}
+              </button>
+              <button
+                type="button"
+                className="mini-btn"
+                disabled={trySimLoading !== null}
+                onClick={() => void handleRunTrySimulation("insufficient_shares")}
+              >
+                {trySimLoading === "insufficient_shares" ? "Simulando..." : "Retiro excedido"}
+              </button>
+              <button
+                type="button"
+                className="mini-btn"
+                disabled={trySimLoading !== null}
+                onClick={() => void handleRunTrySimulation("non_admin_accrue")}
+              >
+                {trySimLoading === "non_admin_accrue" ? "Simulando..." : "accrue sin admin"}
+              </button>
+            </div>
+          </div>
+
+          {trySimResult && (
+            <div className="trace-result" role="status">
+              <div className="trace-result-head">
+                <ShieldCheck size={14} className="trace-ok-icon" />
+                <span className="mono">{trySimResult.method}</span>
+                <span className="trace-code mono">{trySimResult.expectedCode}</span>
+                <span className="trace-latency tabular">{trySimResult.latencyMs} ms RPC</span>
+              </div>
+              <div className="trace-result-msg">{trySimResult.friendlyMessage}</div>
+            </div>
+          )}
         </section>
 
         {/* Open Two-Column Verification Band */}

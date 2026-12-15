@@ -1,8 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type * as StellarSdk from "@stellar/stellar-sdk";
 import type { contract } from "@stellar/stellar-sdk";
 import { NETWORK_PASSPHRASE } from "../lib/bovedaMeta";
+import {
+  getOrCreateFundedEphemeralKeypair,
+  makeKeypairSigner,
+} from "../lib/bovedaContract";
 
 type WalletKitModule = typeof import("@creit-tech/stellar-wallets-kit");
+export type WalletMode = "extension" | "ephemeral" | null;
 
 let kitModulePromise: Promise<WalletKitModule> | null = null;
 let initialized = false;
@@ -38,8 +44,12 @@ function extractErrorMessage(err: unknown): string {
 export function useStellarWallet() {
   const [address, setAddress] = useState<string | null>(null);
   const [walletName, setWalletName] = useState<string | null>(null);
+  const [walletMode, setWalletMode] = useState<WalletMode>(null);
   const [isConnecting, setIsConnecting] = useState(false);
+  const [isCreatingEphemeral, setIsCreatingEphemeral] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const ephemeralKpRef = useRef<StellarSdk.Keypair | null>(null);
   const listenersBoundRef = useRef(false);
   const unsubRef = useRef<Array<() => void>>([]);
 
@@ -52,7 +62,9 @@ export function useStellarWallet() {
       KitEventType.STATE_UPDATED,
       (event) => {
         if (event.payload.address) {
+          ephemeralKpRef.current = null;
           setAddress(event.payload.address);
+          setWalletMode("extension");
           try {
             setWalletName(StellarWalletsKit.selectedModule.productName);
           } catch {
@@ -65,8 +77,11 @@ export function useStellarWallet() {
     const unsubDisconnect = StellarWalletsKit.on(
       KitEventType.DISCONNECT,
       () => {
-        setAddress(null);
-        setWalletName(null);
+        if (!ephemeralKpRef.current) {
+          setAddress(null);
+          setWalletName(null);
+          setWalletMode(null);
+        }
       }
     );
 
@@ -95,7 +110,9 @@ export function useStellarWallet() {
       attachListeners(kitMod);
       const { StellarWalletsKit } = kitMod;
       const { address: connected } = await StellarWalletsKit.authModal();
+      ephemeralKpRef.current = null;
       setAddress(connected);
+      setWalletMode("extension");
       try {
         setWalletName(StellarWalletsKit.selectedModule.productName);
       } catch {
@@ -111,24 +128,47 @@ export function useStellarWallet() {
     }
   }, [attachListeners]);
 
-  const disconnect = useCallback(async () => {
+  const connectEphemeral = useCallback(async () => {
+    setError(null);
+    setIsCreatingEphemeral(true);
     try {
-      if (kitModulePromise) {
-        const { StellarWalletsKit } = await kitModulePromise;
-        await StellarWalletsKit.disconnect();
-      }
-    } catch {
-      // Ignore disconnect errors
+      const kp = await getOrCreateFundedEphemeralKeypair();
+      ephemeralKpRef.current = kp;
+      setAddress(kp.publicKey());
+      setWalletName("Cuenta efímera Testnet");
+      setWalletMode("ephemeral");
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setIsCreatingEphemeral(false);
     }
+  }, []);
+
+  const disconnect = useCallback(async () => {
+    if (walletMode === "extension") {
+      try {
+        if (kitModulePromise) {
+          const { StellarWalletsKit } = await kitModulePromise;
+          await StellarWalletsKit.disconnect();
+        }
+      } catch {
+        // Ignore disconnect errors
+      }
+    }
+    ephemeralKpRef.current = null;
     setAddress(null);
     setWalletName(null);
-  }, []);
+    setWalletMode(null);
+  }, [walletMode]);
 
   const signTransaction: NonNullable<contract.ClientOptions["signTransaction"]> =
     useCallback(
       async (xdr: string) => {
         if (!address) {
           throw new Error("Conectá tu wallet en Testnet primero.");
+        }
+        if (walletMode === "ephemeral" && ephemeralKpRef.current) {
+          return makeKeypairSigner(ephemeralKpRef.current)(xdr);
         }
         const { StellarWalletsKit } = await loadWalletKit();
         const { signedTxXdr, signerAddress } =
@@ -141,15 +181,18 @@ export function useStellarWallet() {
           signerAddress: signerAddress ?? address,
         };
       },
-      [address]
+      [address, walletMode]
     );
 
   return {
     address,
     walletName,
+    walletMode,
     isConnecting,
+    isCreatingEphemeral,
     error,
     connect,
+    connectEphemeral,
     disconnect,
     signTransaction,
     clearError: () => setError(null),

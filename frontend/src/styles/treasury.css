@@ -256,6 +256,20 @@ a:focus-visible {
   color: var(--ink);
 }
 
+.ephemeral-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: var(--jade-wash);
+  color: var(--jade-bright);
+}
+
+.btn-ephemeral {
+  padding: 7px 11px;
+  font-size: 12.5px;
+}
+
 /* =========================================================
    Buttons
    ========================================================= */
@@ -378,6 +392,32 @@ a:focus-visible {
   width: 100%;
   padding: 13px 16px;
   font-size: 14px;
+}
+
+.ephemeral-fallback {
+  margin-top: 10px;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 4px 0;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: color 140ms ease;
+}
+
+.ephemeral-fallback:hover:not(:disabled) {
+  color: var(--jade-bright);
+}
+
+.ephemeral-fallback:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
 }
 
 /* =========================================================
@@ -843,8 +883,152 @@ a:focus-visible {
   color: var(--ink);
 }
 
+@keyframes price-jump-glow {
+  0% {
+    color: var(--jade-bright);
+  }
+  70% {
+    color: var(--jade-bright);
+  }
+  100% {
+    color: var(--ink);
+  }
+}
+
+.price-pulse {
+  animation: price-jump-glow 2.4s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .price-pulse {
+    animation: none;
+  }
+}
+
 .ledger-v--jade {
   color: var(--jade-bright);
+}
+
+.ledger-proof {
+  margin-top: 2px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.5px;
+  color: var(--jade-bright);
+  white-space: nowrap;
+}
+
+/* =========================================================
+   Cross-Contract Tracer & Live RPC try_* Verification Band
+   ========================================================= */
+
+.trace-band {
+  border-bottom: 1px solid var(--rule);
+  padding: 15px 32px;
+  background-color: var(--canvas);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.trace-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.trace-flow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.trace-step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.trace-step--active {
+  color: var(--ink);
+}
+
+.trace-n {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--rule-strong);
+  display: inline-grid;
+  place-items: center;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-soft);
+}
+
+.trace-sep {
+  color: var(--rule-strong);
+}
+
+.trace-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.trace-actions-label {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-right: 2px;
+}
+
+.trace-result {
+  padding: 10px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(40, 184, 115, 0.3);
+  background-color: var(--jade-wash);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+}
+
+.trace-result-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  color: var(--ink);
+}
+
+.trace-ok-icon {
+  color: var(--jade-bright);
+  flex-shrink: 0;
+}
+
+.trace-code {
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  background-color: rgba(11, 13, 16, 0.55);
+  color: var(--jade-bright);
+}
+
+.trace-latency {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.trace-result-msg {
+  color: #b7f0d2;
 }
 
 /* =========================================================
@@ -1289,8 +1473,13 @@ a:focus-visible {
   }
 
   .net-status,
-  .btn-autosync {
+  .btn-autosync,
+  .btn-ephemeral {
     display: none;
+  }
+
+  .trace-band {
+    padding: 16px;
   }
 
   .brand-title {
