@@ -88,6 +88,7 @@ export interface TrySimulationResult {
   friendlyMessage: string;
   passedAsExpected: boolean;
   latencyMs: number;
+  telemetry?: SorobanRpcTelemetry;
 }
 
 export interface VaultComposition {
@@ -114,6 +115,41 @@ export interface ApyProjectionHorizon {
   label: string;
   projectedValueStroops: bigint;
   profitStroops: bigint;
+}
+
+export interface SorobanRpcTelemetry {
+  method: string;
+  latestLedger: number | null;
+  minResourceFeeStroops: bigint | null;
+  cpuInstructions: number | null;
+  readOnlyKeys: number;
+  readWriteKeys: number;
+  authEntryCount: number;
+  diagnosticEventCount: number;
+  latencyMs: number;
+}
+
+export interface MultiInvestorFairness {
+  depositEachStroops: bigint;
+  yieldStroops: bigint;
+  priceBeforeScaled: bigint;
+  priceAfterScaled: bigint;
+  aliceSharesStroops: bigint;
+  bobSharesStroops: bigint;
+  aliceValueBeforeBob: bigint;
+  aliceValueAfterBob: bigint;
+  bobValueAfterBob: bigint;
+  aliceProfitStroops: bigint;
+  bobProfitStroops: bigint;
+  dilutionStroops: bigint;
+}
+
+export interface JudgeChecklistStatus {
+  walletReady: boolean;
+  tradedOnChain: boolean;
+  verifiedMechanism: boolean;
+  completedCount: number;
+  totalCount: number;
 }
 
 export function stroopsToXlm(stroops: bigint | number): number {
@@ -680,4 +716,257 @@ export function buildAuditSnapshot(params: {
   };
 
   return JSON.stringify(payload, null, 2);
+}
+
+/**
+ * Safely extracts Soroban RPC telemetry (latestLedger, minResourceFee, CPU instructions,
+ * storage footprint key counts, auth entries, diagnostic events) from any simulation payload.
+ */
+export function extractSimulationTelemetry(
+  method: string,
+  simulation: unknown,
+  latencyMs: number
+): SorobanRpcTelemetry {
+  const sim = (simulation && typeof simulation === "object"
+    ? simulation
+    : {}) as {
+    latestLedger?: unknown;
+    minResourceFee?: unknown;
+    events?: unknown[];
+    result?: { auth?: unknown[] };
+    transactionData?: {
+      getReadOnly?: () => unknown[];
+      getReadWrite?: () => unknown[];
+      getFootprint?: () => {
+        readOnly?: unknown[] | (() => unknown[]);
+        readWrite?: unknown[] | (() => unknown[]);
+      };
+      build?: () => {
+        resources?:
+          | {
+              instructions?: unknown;
+            }
+          | (() => {
+              instructions?: unknown;
+            });
+      };
+    };
+  };
+
+  const latestLedger =
+    typeof sim.latestLedger === "number" && Number.isFinite(sim.latestLedger)
+      ? sim.latestLedger
+      : null;
+
+  let minResourceFeeStroops: bigint | null = null;
+  if (
+    typeof sim.minResourceFee === "string" ||
+    typeof sim.minResourceFee === "number" ||
+    typeof sim.minResourceFee === "bigint"
+  ) {
+    try {
+      const parsed = BigInt(sim.minResourceFee);
+      if (parsed >= 0n) minResourceFeeStroops = parsed;
+    } catch {
+      minResourceFeeStroops = null;
+    }
+  }
+
+  let readOnlyKeys = 0;
+  let readWriteKeys = 0;
+  try {
+    if (typeof sim.transactionData?.getReadOnly === "function") {
+      const ro = sim.transactionData.getReadOnly();
+      readOnlyKeys = Array.isArray(ro) ? ro.length : 0;
+    }
+    if (typeof sim.transactionData?.getReadWrite === "function") {
+      const rw = sim.transactionData.getReadWrite();
+      readWriteKeys = Array.isArray(rw) ? rw.length : 0;
+    }
+    if (readOnlyKeys === 0 && readWriteKeys === 0) {
+      const fp = sim.transactionData?.getFootprint?.();
+      const roVal = typeof fp?.readOnly === "function" ? fp.readOnly() : fp?.readOnly;
+      const rwVal = typeof fp?.readWrite === "function" ? fp.readWrite() : fp?.readWrite;
+      readOnlyKeys = Array.isArray(roVal) ? roVal.length : 0;
+      readWriteKeys = Array.isArray(rwVal) ? rwVal.length : 0;
+    }
+  } catch {
+    readOnlyKeys = 0;
+    readWriteKeys = 0;
+  }
+
+  let cpuInstructions: number | null = null;
+  try {
+    const built = sim.transactionData?.build?.();
+    const resObj =
+      typeof built?.resources === "function" ? built.resources() : built?.resources;
+    const rawCpu =
+      typeof resObj?.instructions === "function"
+        ? (resObj.instructions as () => unknown)()
+        : resObj?.instructions;
+    if (typeof rawCpu === "number" && Number.isFinite(rawCpu) && rawCpu > 0) {
+      cpuInstructions = rawCpu;
+    } else if (typeof rawCpu === "bigint" && rawCpu > 0n) {
+      cpuInstructions = Number(rawCpu);
+    }
+  } catch {
+    cpuInstructions = null;
+  }
+
+  const authEntryCount = Array.isArray(sim.result?.auth)
+    ? sim.result.auth.length
+    : 0;
+  const diagnosticEventCount = Array.isArray(sim.events) ? sim.events.length : 0;
+
+  return {
+    method,
+    latestLedger,
+    minResourceFeeStroops,
+    cpuInstructions,
+    readOnlyKeys,
+    readWriteKeys,
+    authEntryCount,
+    diagnosticEventCount,
+    latencyMs: Math.max(0, Math.round(latencyMs)),
+  };
+}
+
+export function formatResourceFeeXlm(stroops: bigint | null): string {
+  if (stroops === null || stroops < 0n) return "—";
+  const xlm = Number(stroops) / STROOPS_PER_XLM;
+  if (xlm < 0.0001) return `${stroops.toString()} stroops`;
+  return `${xlm.toFixed(5)} XLM`;
+}
+
+export function formatCpuInstructions(cpu: number | null): string {
+  if (cpu === null || !Number.isFinite(cpu) || cpu <= 0) return "—";
+  if (cpu >= 1_000_000) return `${(cpu / 1_000_000).toFixed(2)}M CPU`;
+  if (cpu >= 1_000) return `${Math.round(cpu / 1_000)}k CPU`;
+  return `${cpu} CPU`;
+}
+
+/**
+ * Exact BigInt demonstration of zero-dilution multi-investor share accounting:
+ * Alice enters at 1.0000 XLM/share, admin accrues `+yieldStroops`, then Bob enters
+ * with the same capital at the higher share price and receives proportionally fewer shares.
+ */
+export function computeMultiInvestorFairness(
+  yieldXlm: number,
+  depositEachXlm = 100
+): MultiInvestorFairness {
+  const safeDepositXlm =
+    Number.isFinite(depositEachXlm) && depositEachXlm > 0 ? depositEachXlm : 100;
+  const safeYieldXlm =
+    Number.isFinite(yieldXlm) && yieldXlm >= 0 ? yieldXlm : 5;
+
+  const depositEachStroops = xlmToStroops(safeDepositXlm);
+  const yieldStroops = safeYieldXlm > 0 ? xlmToStroops(safeYieldXlm) : 0n;
+  const priceBeforeScaled = BigInt(PRICE_SCALE);
+
+  // Step 1: Alice enters empty vault at 1:1
+  const aliceSharesStroops = depositEachStroops;
+  let totalAssets = depositEachStroops;
+  let totalShares = aliceSharesStroops;
+
+  // Step 2: Admin accrues yield (no new shares minted)
+  totalAssets += yieldStroops;
+  const priceAfterScaled =
+    totalShares > 0n
+      ? (totalAssets * BigInt(PRICE_SCALE)) / totalShares
+      : priceBeforeScaled;
+  const aliceValueBeforeBob = (aliceSharesStroops * totalAssets) / totalShares;
+
+  // Step 3: Bob deposits the same XLM amount at the post-accrue share price (ERC-4626 floor)
+  const bobSharesStroops =
+    totalAssets > 0n ? (depositEachStroops * totalShares) / totalAssets : 0n;
+  totalAssets += depositEachStroops;
+  totalShares += bobSharesStroops;
+
+  const aliceValueAfterBob =
+    totalShares > 0n ? (aliceSharesStroops * totalAssets) / totalShares : 0n;
+  const bobValueAfterBob =
+    totalShares > 0n ? (bobSharesStroops * totalAssets) / totalShares : 0n;
+
+  const dilutionStroops =
+    aliceValueBeforeBob > aliceValueAfterBob
+      ? aliceValueBeforeBob - aliceValueAfterBob
+      : 0n;
+
+  return {
+    depositEachStroops,
+    yieldStroops,
+    priceBeforeScaled,
+    priceAfterScaled,
+    aliceSharesStroops,
+    bobSharesStroops,
+    aliceValueBeforeBob,
+    aliceValueAfterBob,
+    bobValueAfterBob,
+    aliceProfitStroops: aliceValueAfterBob - depositEachStroops,
+    bobProfitStroops:
+      bobValueAfterBob > depositEachStroops
+        ? bobValueAfterBob - depositEachStroops
+        : 0n,
+    dilutionStroops,
+  };
+}
+
+/**
+ * Formats live raw Soroban contract responses (`get_vault_state` + `get_position` + RPC telemetry)
+ * into clean BigInt-safe JSON for the on-page Live RPC Inspector.
+ */
+export function formatRawRpcInspection(params: {
+  vaultState: RawVaultState | null;
+  position: RawPositionReport | null;
+  telemetry: SorobanRpcTelemetry | null;
+}): string {
+  const { vaultState, position, telemetry } = params;
+  const serializeBigInt = (_key: string, value: unknown) =>
+    typeof value === "bigint" ? value.toString() : value;
+
+  return JSON.stringify(
+    {
+      rpcEndpoint: TESTNET_RPC_URL,
+      telemetry: telemetry
+        ? {
+            method: telemetry.method,
+            latestLedger: telemetry.latestLedger,
+            minResourceFeeStroops: telemetry.minResourceFeeStroops?.toString() ?? null,
+            cpuInstructions: telemetry.cpuInstructions,
+            footprint: {
+              readOnlyKeys: telemetry.readOnlyKeys,
+              readWriteKeys: telemetry.readWriteKeys,
+            },
+            authEntries: telemetry.authEntryCount,
+            diagnosticEvents: telemetry.diagnosticEventCount,
+            latencyMs: telemetry.latencyMs,
+          }
+        : null,
+      "vault.get_vault_state()": vaultState,
+      "investor.get_position(account)": position,
+    },
+    serializeBigInt,
+    2
+  );
+}
+
+/**
+ * Computes completion progress for the interactive 3-step evaluator guide.
+ */
+export function computeJudgeChecklistStatus(params: {
+  walletReady: boolean;
+  tradedOnChain: boolean;
+  verifiedMechanism: boolean;
+}): JudgeChecklistStatus {
+  const completedCount =
+    (params.walletReady ? 1 : 0) +
+    (params.tradedOnChain ? 1 : 0) +
+    (params.verifiedMechanism ? 1 : 0);
+  return {
+    walletReady: params.walletReady,
+    tradedOnChain: params.tradedOnChain,
+    verifiedMechanism: params.verifiedMechanism,
+    completedCount,
+    totalCount: 3,
+  };
 }

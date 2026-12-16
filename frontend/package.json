@@ -9,7 +9,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "verify:testnet": "node scripts/verify-testnet.ts"
   },
   "dependencies": {
     "@creit-tech/stellar-wallets-kit": "jsr:^2.8.0",

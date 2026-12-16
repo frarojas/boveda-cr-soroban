@@ -11,12 +11,14 @@ import {
   Download,
   ExternalLink,
   Link2,
+  ListChecks,
   LogOut,
   Pause,
   Play,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
+  Terminal,
   TrendingUp,
   Wallet,
   Zap,
@@ -40,14 +42,18 @@ import {
   buildAuditSnapshot,
   buildPriceHistory,
   checkAccountFunded,
+  computeJudgeChecklistStatus,
   computePostTradePreview,
   computeSolvencyStatus,
   computeVaultComposition,
-  fetchPositionReport,
+  fetchPositionWithTelemetry,
   fetchRecentVaultEvents,
   fetchVaultOverview,
   filterVaultEvents,
   formatApyPercent,
+  formatCpuInstructions,
+  formatRawRpcInspection,
+  formatResourceFeeXlm,
   formatSharePrice,
   formatXlm,
   fundTestnetAccount,
@@ -67,6 +73,7 @@ import {
   type ActivityFilter,
   type RawPositionReport,
   type RawVaultState,
+  type SorobanRpcTelemetry,
   type TryScenarioId,
   type TrySimulationResult,
   type TxPhase,
@@ -112,6 +119,11 @@ export default function App() {
 
   const [trySimLoading, setTrySimLoading] = useState<TryScenarioId | null>(null);
   const [trySimResult, setTrySimResult] = useState<TrySimulationResult | null>(null);
+  const [rpcTelemetry, setRpcTelemetry] = useState<SorobanRpcTelemetry | null>(null);
+  const [showRpcPayload, setShowRpcPayload] = useState<boolean>(false);
+  const [showJudgeGuide, setShowJudgeGuide] = useState<boolean>(false);
+  const [judgeTraded, setJudgeTraded] = useState<boolean>(false);
+  const [judgeVerified, setJudgeVerified] = useState<boolean>(false);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
   const [activeNav, setActiveNav] = useState<NavSectionId>("boveda");
   const [spotlightSection, setSpotlightSection] = useState<NavSectionId | null>(null);
@@ -165,9 +177,9 @@ export default function App() {
   const refreshAll = useCallback(async (targetAddr: string) => {
     setIsLoading(true);
     try {
-      const [overview, pos, recentEvents] = await Promise.all([
+      const [overview, posRes, recentEvents] = await Promise.all([
         fetchVaultOverview(),
-        fetchPositionReport(targetAddr),
+        fetchPositionWithTelemetry(targetAddr),
         fetchRecentVaultEvents(10),
       ]);
       const nextPrice = overview.vault.price_per_share;
@@ -186,7 +198,8 @@ export default function App() {
       setVaultState(overview.vault);
       setVaultSacBalance(overview.vaultSacBalance);
       setInvestorCount(overview.investorCount);
-      setPosition(pos);
+      setPosition(posRes.report);
+      setRpcTelemetry((prev) => prev ?? posRes.telemetry ?? overview.telemetry);
       if (recentEvents.length > 0) {
         setEvents(recentEvents);
       }
@@ -329,6 +342,28 @@ export default function App() {
     [activityFilter, events]
   );
 
+  const judgeGuide = useMemo(
+    () =>
+      computeJudgeChecklistStatus({
+        walletReady: Boolean(wallet.address),
+        tradedOnChain: judgeTraded,
+        verifiedMechanism: judgeVerified || trySimResult !== null,
+      }),
+    [judgeTraded, judgeVerified, trySimResult, wallet.address]
+  );
+
+  const rawRpcJson = useMemo(
+    () =>
+      showRpcPayload
+        ? formatRawRpcInspection({
+            vaultState,
+            position,
+            telemetry: rpcTelemetry,
+          })
+        : "",
+    [position, rpcTelemetry, showRpcPayload, vaultState]
+  );
+
   const clearTraceTimers = useCallback(() => {
     for (const id of traceTimersRef.current) {
       window.clearTimeout(id);
@@ -414,9 +449,9 @@ export default function App() {
 
   const handleNavigateSection = (
     sectionId: NavSectionId,
-    e: React.MouseEvent<HTMLAnchorElement>
+    e?: React.MouseEvent<HTMLAnchorElement>
   ) => {
-    e.preventDefault();
+    e?.preventDefault();
     setActiveNav(sectionId);
     navLockUntilRef.current = Date.now() + 750;
 
@@ -522,6 +557,7 @@ export default function App() {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setShowInspector(false);
+        setShowJudgeGuide(false);
         setNotice(null);
         wallet.clearError();
       }
@@ -628,24 +664,28 @@ export default function App() {
     setNotice(null);
     try {
       if (actionMode === "invest") {
-        const { sharesReceived, txHash } = await investTx(
+        const { sharesReceived, txHash, telemetry } = await investTx(
           wallet.address,
           parsedInputStroops,
           wallet.signTransaction,
           handleTxPhase
         );
+        setRpcTelemetry(telemetry);
+        setJudgeTraded(true);
         setNotice({
           kind: "ok",
           text: `Invertidos ${parsedInputNumber.toFixed(2)} XLM. Recibiste ${formatXlm(sharesReceived, 4)} shares.`,
           txHash,
         });
       } else {
-        const { assetsReceived, txHash } = await withdrawTx(
+        const { assetsReceived, txHash, telemetry } = await withdrawTx(
           wallet.address,
           parsedInputStroops,
           wallet.signTransaction,
           handleTxPhase
         );
+        setRpcTelemetry(telemetry);
+        setJudgeTraded(true);
         setNotice({
           kind: "ok",
           text: `Retirados ${formatXlm(assetsReceived)} XLM a tu cuenta en Testnet.`,
@@ -685,12 +725,14 @@ export default function App() {
     setNotice(null);
     try {
       const yieldStroops = xlmToStroops(yieldNum);
-      const { newPriceScaled, txHash } = await accrueYieldTx(
+      const { newPriceScaled, txHash, telemetry } = await accrueYieldTx(
         wallet.address,
         yieldStroops,
         wallet.signTransaction,
         handleTxPhase
       );
+      setRpcTelemetry(telemetry);
+      setJudgeVerified(true);
       setNotice({
         kind: "ok",
         text: `Distribuidos +${yieldNum.toFixed(2)} XLM. El precio por share subió a ${formatSharePrice(newPriceScaled)} XLM.`,
@@ -772,6 +814,10 @@ export default function App() {
     try {
       const res = await simulateCrossContractError(scenario, activeAddress);
       setTrySimResult(res);
+      setJudgeVerified(true);
+      if (res.telemetry) {
+        setRpcTelemetry(res.telemetry);
+      }
       triggerTraceCascade(
         "caught",
         scenario === "non_admin_accrue" ? 4 : 3
@@ -863,6 +909,115 @@ export default function App() {
           </nav>
 
           <div className="topbar-actions">
+            <div className="guide-anchor">
+              <button
+                type="button"
+                className={`btn btn-guide tabular ${judgeGuide.completedCount === judgeGuide.totalCount ? "btn-guide--done" : ""}`}
+                onClick={() => setShowJudgeGuide((v) => !v)}
+                aria-expanded={showJudgeGuide}
+                aria-haspopup="dialog"
+                title="Guía rápida de evaluación en 3 pasos (para el jurado)"
+              >
+                <ListChecks size={14} />
+                <span>
+                  Guía {judgeGuide.completedCount}/{judgeGuide.totalCount}
+                </span>
+              </button>
+
+              {showJudgeGuide && (
+                <div className="guide-popover" role="dialog" aria-label="Recorrido rápido de evaluación">
+                  <div className="guide-pop-head">
+                    <span className="guide-pop-title">Evaluación rápida en Testnet</span>
+                    <span className="guide-pop-count tabular">
+                      {judgeGuide.completedCount}/{judgeGuide.totalCount}
+                    </span>
+                  </div>
+                  <ol className="guide-steps">
+                    <li className={`guide-step ${judgeGuide.walletReady ? "guide-step--done" : ""}`}>
+                      <span className="guide-check">
+                        {judgeGuide.walletReady ? <Check size={11} /> : "1"}
+                      </span>
+                      <div className="guide-step-body">
+                        <div className="guide-step-title">Cuenta Testnet lista</div>
+                        <div className="guide-step-sub">
+                          {judgeGuide.walletReady
+                            ? "Conectada y lista para firmar."
+                            : "Creá una cuenta efímera fondeada en 1 clic."}
+                        </div>
+                      </div>
+                      {!judgeGuide.walletReady && (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          disabled={wallet.isCreatingEphemeral}
+                          onClick={() => {
+                            setShowJudgeGuide(false);
+                            void wallet.connectEphemeral();
+                          }}
+                        >
+                          1 clic
+                        </button>
+                      )}
+                    </li>
+
+                    <li className={`guide-step ${judgeGuide.tradedOnChain ? "guide-step--done" : ""}`}>
+                      <span className="guide-check">
+                        {judgeGuide.tradedOnChain ? <Check size={11} /> : "2"}
+                      </span>
+                      <div className="guide-step-body">
+                        <div className="guide-step-title">Invertir vía BovedaInvestor</div>
+                        <div className="guide-step-sub">
+                          {judgeGuide.tradedOnChain
+                            ? "Tx cross-contract confirmada en ledger."
+                            : "Ejecutá invest() para recibir shares."}
+                        </div>
+                      </div>
+                      {!judgeGuide.tradedOnChain && (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          onClick={() => {
+                            setShowJudgeGuide(false);
+                            handleNavigateSection("operar");
+                          }}
+                        >
+                          Ir
+                        </button>
+                      )}
+                    </li>
+
+                    <li className={`guide-step ${judgeGuide.verifiedMechanism ? "guide-step--done" : ""}`}>
+                      <span className="guide-check">
+                        {judgeGuide.verifiedMechanism ? <Check size={11} /> : "3"}
+                      </span>
+                      <div className="guide-step-body">
+                        <div className="guide-step-title">Validar try_* o simular accrue</div>
+                        <div className="guide-step-sub">
+                          {judgeGuide.verifiedMechanism
+                            ? "Manejo de errores / rendimiento comprobado."
+                            : "Probá la captura de errores en RPC sin gas."}
+                        </div>
+                      </div>
+                      {!judgeGuide.verifiedMechanism && (
+                        <button
+                          type="button"
+                          className="mini-btn"
+                          disabled={trySimLoading !== null}
+                          onClick={() => {
+                            setShowJudgeGuide(false);
+                            handleNavigateSection("contratos");
+                            void handleRunTrySimulation("insufficient_shares");
+                          }}
+                        >
+                          Probar
+                        </button>
+                      )}
+                    </li>
+                  </ol>
+                </div>
+              )}
+            </div>
+
             <button
               type="button"
               className={`btn btn-autosync ${autoSync ? "btn-autosync--on" : ""}`}
@@ -1189,6 +1344,7 @@ export default function App() {
               projectedUserValue={accrueSimulation.nextUserValue}
               userDelta={accrueSimulation.userDelta}
               simSpotlighted={spotlightSection === "simulador"}
+              onSimulatorInteract={() => setJudgeVerified(true)}
             />
 
             {/* Minimal Vault Composition Bar (Principal vs Accrued Yield + User Pool %) */}
@@ -1650,6 +1806,36 @@ export default function App() {
               <div className="trace-result-msg">{trySimResult.friendlyMessage}</div>
             </div>
           )}
+
+          {rpcTelemetry && (
+            <div className="rpc-telemetry-bar tabular" aria-label="Telemetría real de Soroban RPC">
+              <span className="rpc-tel-label">
+                <Terminal size={12} />
+                <span>Soroban RPC</span>
+              </span>
+              <span className="rpc-tel-chip mono">{rpcTelemetry.method}</span>
+              {rpcTelemetry.latestLedger && (
+                <span className="rpc-tel-chip">Ledger #{rpcTelemetry.latestLedger}</span>
+              )}
+              {rpcTelemetry.minResourceFeeStroops !== null && (
+                <span className="rpc-tel-chip">
+                  Fee {formatResourceFeeXlm(rpcTelemetry.minResourceFeeStroops)}
+                </span>
+              )}
+              {rpcTelemetry.cpuInstructions !== null && (
+                <span className="rpc-tel-chip">
+                  {formatCpuInstructions(rpcTelemetry.cpuInstructions)}
+                </span>
+              )}
+              <span className="rpc-tel-chip">
+                Footprint {rpcTelemetry.readOnlyKeys}R/{rpcTelemetry.readWriteKeys}W
+              </span>
+              {rpcTelemetry.authEntryCount > 0 && (
+                <span className="rpc-tel-chip">Auth {rpcTelemetry.authEntryCount}</span>
+              )}
+              <span className="rpc-tel-chip rpc-tel-chip--muted">{rpcTelemetry.latencyMs} ms</span>
+            </div>
+          )}
         </section>
 
         {/* Open Two-Column Verification Band */}
@@ -1660,18 +1846,47 @@ export default function App() {
           >
             <div className="audit-heading-row">
               <h2 className="audit-heading">Contratos desplegados en Testnet</h2>
-              <a
-                href="https://github.com/frarojas/boveda-cr-soroban/actions"
-                target="_blank"
-                rel="noreferrer"
-                className="ci-pill tabular"
-                title="Ver pruebas automatizadas y compilación Wasm en GitHub Actions"
-              >
-                <ShieldCheck size={11} />
-                <span>156 tests · CI</span>
-                <ExternalLink size={10} />
-              </a>
+              <div className="audit-heading-tools">
+                <button
+                  type="button"
+                  className={`mini-btn ${showRpcPayload ? "mini-btn--active" : ""}`}
+                  onClick={() => setShowRpcPayload((v) => !v)}
+                  aria-expanded={showRpcPayload}
+                  title="Inspeccionar respuesta JSON en vivo de get_vault_state() y get_position()"
+                >
+                  <Terminal size={11} />
+                  <span>{showRpcPayload ? "Ocultar RPC" : "Ver RPC"}</span>
+                </button>
+                <a
+                  href="https://github.com/frarojas/boveda-cr-soroban/actions"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="ci-pill tabular"
+                  title="Ver pruebas automatizadas y compilación Wasm en GitHub Actions"
+                >
+                  <ShieldCheck size={11} />
+                  <span>170 tests · CI</span>
+                  <ExternalLink size={10} />
+                </a>
+              </div>
             </div>
+
+            {showRpcPayload && (
+              <div className="rpc-inspector" role="region" aria-label="Inspección RPC en vivo">
+                <div className="rpc-inspector-head">
+                  <span className="mono">get_vault_state() + get_position({shortenAddress(activeAddress, 4, 4)})</span>
+                  <button
+                    type="button"
+                    className="mini-btn"
+                    onClick={() => void handleCopy("rpc-json", rawRpcJson)}
+                  >
+                    {copiedId === "rpc-json" ? <Check size={11} /> : <Copy size={11} />}
+                    <span>{copiedId === "rpc-json" ? "Copiado" : "Copiar JSON"}</span>
+                  </button>
+                </div>
+                <pre className="rpc-inspector-pre mono">{rawRpcJson}</pre>
+              </div>
+            )}
             <ul className="contract-list">
               <li className="contract-row">
                 <div>

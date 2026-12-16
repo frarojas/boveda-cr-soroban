@@ -1,6 +1,7 @@
 import { useId, useState } from "react";
 import {
   PRICE_SCALE,
+  computeMultiInvestorFairness,
   formatApyPercent,
   formatSharePrice,
   formatXlm,
@@ -10,7 +11,7 @@ import {
 } from "../lib/bovedaMeta";
 
 type ChartStage = "deposit" | "actual" | "simulated";
-type SimulatorTab = "accrue" | "apy";
+type SimulatorTab = "accrue" | "apy" | "fairness";
 
 interface YieldCurveChartProps {
   historyPoints: PriceHistoryPoint[];
@@ -25,6 +26,7 @@ interface YieldCurveChartProps {
   projectedUserValue: bigint;
   userDelta: bigint;
   simSpotlighted?: boolean;
+  onSimulatorInteract?: () => void;
 }
 
 interface PlottedNode {
@@ -53,6 +55,7 @@ export function YieldCurveChart({
   projectedUserValue,
   userDelta,
   simSpotlighted = false,
+  onSimulatorInteract,
 }: YieldCurveChartProps) {
   const gradId = useId().replace(/:/g, "");
   const [focusedStage, setFocusedStage] = useState<ChartStage>("simulated");
@@ -156,6 +159,7 @@ export function YieldCurveChart({
   const apyPrincipalBasis =
     currentUserValue > 0n ? currentUserValue : xlmToStroops(100);
   const apyHorizons = projectApyReturns(apyPrincipalBasis, estimatedApyBps);
+  const fairness = computeMultiInvestorFairness(simYieldXlm, 100);
 
   const computeNodeUserValue = (node: PlottedNode): string => {
     if (!hasUserPosition || userShares <= 0n) {
@@ -491,7 +495,7 @@ export function YieldCurveChart({
                 </span>
                 <span className="scrubber-delta">{activeCaption.delta}</span>
               </>
-            ) : (
+            ) : simTab === "apy" ? (
               <>
                 <span className="scrubber-copy">
                   {currentUserValue > 0n
@@ -500,6 +504,16 @@ export function YieldCurveChart({
                 </span>
                 <span className="scrubber-delta">
                   APY actual {formatApyPercent(estimatedApyBps)}
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="scrubber-copy">
+                  Demo ERC-4626: ambos depositan <strong>100 XLM</strong> (antes y después de{" "}
+                  <code className="mono">accrue(+{simYieldXlm})</code>)
+                </span>
+                <span className="scrubber-delta">
+                  Dilución a Inversor A: {formatXlm(fairness.dilutionStroops, 2)} XLM
                 </span>
               </>
             )}
@@ -511,7 +525,10 @@ export function YieldCurveChart({
               role="tab"
               aria-selected={simTab === "accrue"}
               className={`sim-tab ${simTab === "accrue" ? "sim-tab--active" : ""}`}
-              onClick={() => setSimTab("accrue")}
+              onClick={() => {
+                setSimTab("accrue");
+                onSimulatorInteract?.();
+              }}
             >
               Simular accrue
             </button>
@@ -520,9 +537,24 @@ export function YieldCurveChart({
               role="tab"
               aria-selected={simTab === "apy"}
               className={`sim-tab ${simTab === "apy" ? "sim-tab--active" : ""}`}
-              onClick={() => setSimTab("apy")}
+              onClick={() => {
+                setSimTab("apy");
+                onSimulatorInteract?.();
+              }}
             >
               Proyección APY
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={simTab === "fairness"}
+              className={`sim-tab ${simTab === "fairness" ? "sim-tab--active" : ""}`}
+              onClick={() => {
+                setSimTab("fairness");
+                onSimulatorInteract?.();
+              }}
+            >
+              Equidad 2 inv.
             </button>
           </div>
         </div>
@@ -542,6 +574,7 @@ export function YieldCurveChart({
               onChange={(e) => {
                 setFocusedStage("simulated");
                 onChangeSimYield(Number(e.target.value));
+                onSimulatorInteract?.();
               }}
               className="yield-range"
             />
@@ -554,6 +587,7 @@ export function YieldCurveChart({
                   onClick={() => {
                     setFocusedStage("simulated");
                     onChangeSimYield(amt);
+                    onSimulatorInteract?.();
                   }}
                 >
                   +{amt}
@@ -561,7 +595,7 @@ export function YieldCurveChart({
               ))}
             </div>
           </div>
-        ) : (
+        ) : simTab === "apy" ? (
           <div className="apy-horizons tabular" aria-label="Proyección por horizonte temporal">
             {apyHorizons.map((h) => (
               <div key={h.days} className="apy-horizon-item">
@@ -574,6 +608,29 @@ export function YieldCurveChart({
                 </span>
               </div>
             ))}
+          </div>
+        ) : (
+          <div className="fairness-grid tabular" aria-label="Comparativa de equidad entre dos inversores">
+            <div className="fairness-card">
+              <div className="fairness-head">
+                <span className="fairness-name">Inversor A · entra a {formatSharePrice(fairness.priceBeforeScaled)}</span>
+                <span className="fairness-tag fairness-tag--jade">+{formatXlm(fairness.aliceProfitStroops)} XLM</span>
+              </div>
+              <div className="fairness-metrics">
+                <span>Recibe <strong>{formatXlm(fairness.aliceSharesStroops, 4)}</strong> shares</span>
+                <span>Valor final: <strong>{formatXlm(fairness.aliceValueAfterBob)} XLM</strong></span>
+              </div>
+            </div>
+            <div className="fairness-card">
+              <div className="fairness-head">
+                <span className="fairness-name">Inversor B · entra a {formatSharePrice(fairness.priceAfterScaled)}</span>
+                <span className="fairness-tag">Sin diluir a A</span>
+              </div>
+              <div className="fairness-metrics">
+                <span>Recibe <strong>{formatXlm(fairness.bobSharesStroops, 4)}</strong> shares</span>
+                <span>Valor inicial: <strong>{formatXlm(fairness.bobValueAfterBob)} XLM</strong></span>
+              </div>
+            </div>
           </div>
         )}
       </div>

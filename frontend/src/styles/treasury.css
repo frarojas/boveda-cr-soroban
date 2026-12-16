@@ -2009,6 +2009,263 @@ a:focus-visible {
 }
 
 /* =========================================================
+   Judge Quick Guide Popover, Fairness Grid & RPC Telemetry
+   ========================================================= */
+
+.guide-anchor {
+  position: relative;
+}
+
+.btn-guide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-soft);
+  background-color: transparent;
+  border: 1px solid var(--rule);
+}
+
+.btn-guide:hover {
+  border-color: var(--rule-strong);
+  color: var(--ink);
+  background-color: var(--hover);
+}
+
+.btn-guide--done {
+  border-color: rgba(40, 184, 115, 0.45);
+  background-color: var(--jade-wash);
+  color: var(--jade-bright);
+}
+
+.guide-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 310px;
+  padding: 14px;
+  border-radius: 10px;
+  border: 1px solid var(--rule-strong);
+  background-color: #101318;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55);
+  z-index: 60;
+}
+
+.guide-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.guide-pop-title {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.guide-pop-count {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--jade-bright);
+}
+
+.guide-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.guide-step {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.guide-check {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  border: 1px solid var(--rule-strong);
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.guide-step--done .guide-check {
+  border-color: var(--jade);
+  background-color: var(--jade);
+  color: #0b0d10;
+}
+
+.guide-step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.guide-step-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.guide-step--done .guide-step-title {
+  color: var(--jade-bright);
+}
+
+.guide-step-sub {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 1px;
+}
+
+.fairness-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.fairness-card {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid var(--rule);
+  background-color: rgba(16, 19, 24, 0.72);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fairness-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.fairness-name {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.fairness-tag {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-soft);
+}
+
+.fairness-tag--jade {
+  border-color: rgba(40, 184, 115, 0.45);
+  background-color: var(--jade-wash);
+  color: var(--jade-bright);
+}
+
+.fairness-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--ink-muted);
+  flex-wrap: wrap;
+}
+
+.fairness-metrics strong {
+  color: var(--ink);
+}
+
+.rpc-telemetry-bar {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--rule);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.rpc-tel-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  color: var(--jade-bright);
+  letter-spacing: 0.01em;
+}
+
+.rpc-tel-chip {
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  background-color: var(--rail);
+  color: var(--ink-soft);
+}
+
+.rpc-tel-chip--muted {
+  color: var(--ink-muted);
+}
+
+.audit-heading-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.mini-btn--active {
+  border-color: rgba(40, 184, 115, 0.5);
+  background-color: var(--jade-wash);
+  color: var(--jade-bright);
+}
+
+.rpc-inspector {
+  margin: 0 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--rule-strong);
+  background-color: #090b0e;
+  overflow: hidden;
+}
+
+.rpc-inspector-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--rule);
+  background-color: var(--rail);
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+
+.rpc-inspector-pre {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: #cbd5e1;
+}
+
+/* =========================================================
    Responsive Breakpoints
    ========================================================= */
 
@@ -2041,8 +2298,13 @@ a:focus-visible {
 
   .net-status,
   .btn-autosync,
-  .btn-ephemeral {
+  .btn-ephemeral,
+  .guide-anchor {
     display: none;
+  }
+
+  .fairness-grid {
+    grid-template-columns: 1fr;
   }
 
   .trace-band {

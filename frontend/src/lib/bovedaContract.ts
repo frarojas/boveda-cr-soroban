@@ -9,6 +9,7 @@ import {
   TESTNET_HORIZON_URL,
   TESTNET_RPC_URL,
   VAULT_CONTRACT_ID,
+  extractSimulationTelemetry,
   formatApyPercent,
   formatSharePrice,
   formatXlm,
@@ -16,6 +17,7 @@ import {
   shortenAddress,
   type RawPositionReport,
   type RawVaultState,
+  type SorobanRpcTelemetry,
   type TryScenarioId,
   type TrySimulationResult,
   type TxPhase,
@@ -206,9 +208,11 @@ export interface VaultOverviewSnapshot {
   vault: RawVaultState;
   investorCount: number;
   vaultSacBalance: bigint | null;
+  telemetry: SorobanRpcTelemetry;
 }
 
 export async function fetchVaultOverview(): Promise<VaultOverviewSnapshot> {
+  const started = Date.now();
   const [vaultClient, investorClient, sacClient] = await Promise.all([
     getVaultClient(),
     getInvestorClient(),
@@ -238,15 +242,35 @@ export async function fetchVaultOverview(): Promise<VaultOverviewSnapshot> {
       unwrapContractResult<number>(countTx.result, "investor") ?? 0
     ),
     vaultSacBalance,
+    telemetry: extractSimulationTelemetry(
+      "vault.get_vault_state()",
+      stateTx.simulation,
+      Date.now() - started
+    ),
+  };
+}
+
+export async function fetchPositionWithTelemetry(
+  userAddress: string
+): Promise<{ report: RawPositionReport; telemetry: SorobanRpcTelemetry }> {
+  const started = Date.now();
+  const client = await getInvestorClient(userAddress);
+  const tx = await client.get_position({ user: userAddress });
+  return {
+    report: unwrapContractResult<RawPositionReport>(tx.result, "investor"),
+    telemetry: extractSimulationTelemetry(
+      "investor.get_position(user)",
+      tx.simulation,
+      Date.now() - started
+    ),
   };
 }
 
 export async function fetchPositionReport(
   userAddress: string
 ): Promise<RawPositionReport> {
-  const client = await getInvestorClient(userAddress);
-  const tx = await client.get_position({ user: userAddress });
-  return unwrapContractResult<RawPositionReport>(tx.result, "investor");
+  const { report } = await fetchPositionWithTelemetry(userAddress);
+  return report;
 }
 
 function wrapSignerWithPhases(
@@ -269,8 +293,13 @@ export async function investTx(
   amountStroops: bigint,
   signTransaction: contract.ClientOptions["signTransaction"],
   onPhase?: (phase: TxPhase) => void
-): Promise<{ sharesReceived: bigint; txHash: string }> {
+): Promise<{
+  sharesReceived: bigint;
+  txHash: string;
+  telemetry: SorobanRpcTelemetry;
+}> {
   try {
+    const started = Date.now();
     onPhase?.("simulating");
     const client = await getInvestorClient(
       userAddress,
@@ -280,10 +309,16 @@ export async function investTx(
       user: userAddress,
       amount: amountStroops,
     });
+    const telemetry = extractSimulationTelemetry(
+      "investor.invest(user, amount)",
+      tx.simulation,
+      Date.now() - started
+    );
     const sent = await tx.signAndSend();
     return {
       sharesReceived: unwrapContractResult<bigint>(sent.result, "investor"),
       txHash: sent.sendTransactionResponse?.hash ?? "",
+      telemetry,
     };
   } catch (err) {
     throw mapContractError(err, "investor");
@@ -295,8 +330,13 @@ export async function withdrawTx(
   shares: bigint,
   signTransaction: contract.ClientOptions["signTransaction"],
   onPhase?: (phase: TxPhase) => void
-): Promise<{ assetsReceived: bigint; txHash: string }> {
+): Promise<{
+  assetsReceived: bigint;
+  txHash: string;
+  telemetry: SorobanRpcTelemetry;
+}> {
   try {
+    const started = Date.now();
     onPhase?.("simulating");
     const client = await getInvestorClient(
       userAddress,
@@ -306,10 +346,16 @@ export async function withdrawTx(
       user: userAddress,
       shares,
     });
+    const telemetry = extractSimulationTelemetry(
+      "investor.withdraw(user, shares)",
+      tx.simulation,
+      Date.now() - started
+    );
     const sent = await tx.signAndSend();
     return {
       assetsReceived: unwrapContractResult<bigint>(sent.result, "investor"),
       txHash: sent.sendTransactionResponse?.hash ?? "",
+      telemetry,
     };
   } catch (err) {
     throw mapContractError(err, "investor");
@@ -321,18 +367,29 @@ export async function accrueYieldTx(
   yieldStroops: bigint,
   signTransaction: contract.ClientOptions["signTransaction"],
   onPhase?: (phase: TxPhase) => void
-): Promise<{ newPriceScaled: bigint; txHash: string }> {
+): Promise<{
+  newPriceScaled: bigint;
+  txHash: string;
+  telemetry: SorobanRpcTelemetry;
+}> {
   try {
+    const started = Date.now();
     onPhase?.("simulating");
     const client = await getVaultClient(
       adminAddress,
       wrapSignerWithPhases(signTransaction, onPhase)
     );
     const tx = await client.accrue({ yield_amount: yieldStroops });
+    const telemetry = extractSimulationTelemetry(
+      "vault.accrue(yield_amount)",
+      tx.simulation,
+      Date.now() - started
+    );
     const sent = await tx.signAndSend();
     return {
       newPriceScaled: unwrapContractResult<bigint>(sent.result, "vault"),
       txHash: sent.sendTransactionResponse?.hash ?? "",
+      telemetry,
     };
   } catch (err) {
     throw mapContractError(err, "vault");
@@ -533,6 +590,11 @@ export async function simulateCrossContractError(
       requiredSigners.some(
         (addr) => addr.toUpperCase() === DEMO_ADMIN_ADDRESS.toUpperCase()
       ) || targetUser.toUpperCase() !== DEMO_ADMIN_ADDRESS.toUpperCase();
+    const telemetry = extractSimulationTelemetry(
+      "vault.accrue(5 XLM)",
+      tx.simulation,
+      Date.now() - started
+    );
     return {
       scenario,
       method: "vault.accrue(5 XLM)",
@@ -544,6 +606,7 @@ export async function simulateCrossContractError(
         "Protegido on-chain: Soroban exige la firma criptográfica del admin del Vault para ejecutar accrue().",
       passedAsExpected: needsAdminAuth,
       latencyMs: Date.now() - started,
+      telemetry,
     };
   } catch (err) {
     const raw = err instanceof Error ? err.message : String(err ?? "");

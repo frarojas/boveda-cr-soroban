@@ -9,11 +9,17 @@ import {
   STROOPS_PER_XLM,
   buildAuditSnapshot,
   buildPriceHistory,
+  computeJudgeChecklistStatus,
+  computeMultiInvestorFairness,
   computePostTradePreview,
   computeSolvencyStatus,
   computeVaultComposition,
+  extractSimulationTelemetry,
   filterVaultEvents,
   formatApyPercent,
+  formatCpuInstructions,
+  formatRawRpcInspection,
+  formatResourceFeeXlm,
   formatSharePrice,
   formatXlm,
   isValidStellarAddress,
@@ -813,5 +819,201 @@ describe("exhaustive bovedaMeta edge cases & audit export", () => {
     });
     assert.equal(withdrawDust.valid, false);
     assert.match(withdrawDust.reason ?? "", /demasiado pequeña/i);
+  });
+});
+
+describe("Soroban RPC telemetry, multi-investor fairness & judge guide", () => {
+  it("extractSimulationTelemetry parses ledger, fee, CPU, footprint keys, auth, and diagnostic events", () => {
+    const mockSim = {
+      latestLedger: 1_512_345,
+      minResourceFee: "58420",
+      events: [{}, {}, {}],
+      result: { auth: [{}, {}] },
+      transactionData: {
+        getFootprint: () => ({
+          readOnly: () => ["k1", "k2", "k3"],
+          readWrite: () => ["w1", "w2"],
+        }),
+        build: () => ({
+          resources: () => ({
+            instructions: () => 804_277,
+          }),
+        }),
+      },
+    };
+    const tel = extractSimulationTelemetry("investor.invest(user, amount)", mockSim, 243.7);
+    assert.equal(tel.method, "investor.invest(user, amount)");
+    assert.equal(tel.latestLedger, 1_512_345);
+    assert.equal(tel.minResourceFeeStroops, 58_420n);
+    assert.equal(tel.cpuInstructions, 804_277);
+    assert.equal(tel.readOnlyKeys, 3);
+    assert.equal(tel.readWriteKeys, 2);
+    assert.equal(tel.authEntryCount, 2);
+    assert.equal(tel.diagnosticEventCount, 3);
+    assert.equal(tel.latencyMs, 244);
+  });
+
+  it("extractSimulationTelemetry degrades safely on null, throwing getters, or invalid fee strings", () => {
+    const brokenSim = {
+      latestLedger: Number.NaN,
+      minResourceFee: "not-a-bigint",
+      transactionData: {
+        getFootprint: () => {
+          throw new Error("corrupt footprint");
+        },
+        build: () => {
+          throw new Error("corrupt resources");
+        },
+      },
+    };
+    const tel = extractSimulationTelemetry("vault.get_vault_state()", brokenSim, -5);
+    assert.equal(tel.latestLedger, null);
+    assert.equal(tel.minResourceFeeStroops, null);
+    assert.equal(tel.cpuInstructions, null);
+    assert.equal(tel.readOnlyKeys, 0);
+    assert.equal(tel.readWriteKeys, 0);
+    assert.equal(tel.authEntryCount, 0);
+    assert.equal(tel.latencyMs, 0);
+
+    const nullTel = extractSimulationTelemetry("noop", null, 12);
+    assert.equal(nullTel.latestLedger, null);
+    assert.equal(nullTel.latencyMs, 12);
+  });
+
+  it("extractSimulationTelemetry accepts bigint CPU instructions", () => {
+    const tel = extractSimulationTelemetry(
+      "vault.accrue",
+      {
+        latestLedger: 99,
+        minResourceFee: 12000n,
+        transactionData: {
+          build: () => ({ resources: () => ({ instructions: () => 435_270n }) }),
+        },
+      },
+      55
+    );
+    assert.equal(tel.minResourceFeeStroops, 12_000n);
+    assert.equal(tel.cpuInstructions, 435_270);
+  });
+
+  it("formatResourceFeeXlm formats micro-fees in stroops and larger fees in XLM", () => {
+    assert.equal(formatResourceFeeXlm(null), "—");
+    assert.equal(formatResourceFeeXlm(-1n), "—");
+    assert.equal(formatResourceFeeXlm(500n), "500 stroops");
+    assert.equal(formatResourceFeeXlm(58_420n), "0.00584 XLM");
+    assert.equal(formatResourceFeeXlm(1_000_000n), "0.10000 XLM");
+  });
+
+  it("formatCpuInstructions scales cleanly across raw, k, and M buckets", () => {
+    assert.equal(formatCpuInstructions(null), "—");
+    assert.equal(formatCpuInstructions(0), "—");
+    assert.equal(formatCpuInstructions(750), "750 CPU");
+    assert.equal(formatCpuInstructions(804_277), "804k CPU");
+    assert.equal(formatCpuInstructions(1_450_000), "1.45M CPU");
+  });
+
+  it("computeMultiInvestorFairness proves zero dilution for exact prompt example (+5 XLM)", () => {
+    const f = computeMultiInvestorFairness(5, 100);
+    assert.equal(f.priceBeforeScaled, 10_000_000n);
+    assert.equal(f.priceAfterScaled, 10_500_000n);
+    assert.equal(f.aliceSharesStroops, 1_000_000_000n);
+    assert.equal(f.bobSharesStroops, 952_380_952n);
+    assert.equal(f.aliceValueBeforeBob, 1_050_000_000n);
+    assert.ok(f.aliceValueAfterBob >= 1_049_999_999n);
+    assert.ok(f.dilutionStroops <= 1n);
+    assert.equal(f.bobProfitStroops, 0n);
+  });
+
+  it("computeMultiInvestorFairness scales correctly for high yield (+50 XLM)", () => {
+    const f = computeMultiInvestorFairness(50, 100);
+    assert.equal(f.priceAfterScaled, 15_000_000n);
+    // Bob receives floor(100 / 1.50) = 66.6666666 shares
+    assert.equal(f.bobSharesStroops, 666_666_666n);
+    assert.ok(f.aliceProfitStroops >= xlmToStroops(50) - 1n);
+    assert.ok(f.bobValueAfterBob <= xlmToStroops(100));
+  });
+
+  it("computeMultiInvestorFairness handles 0 yield and invalid inputs gracefully", () => {
+    const zero = computeMultiInvestorFairness(0, 100);
+    assert.equal(zero.aliceSharesStroops, zero.bobSharesStroops);
+    assert.equal(zero.aliceProfitStroops, 0n);
+    assert.equal(zero.dilutionStroops, 0n);
+
+    const fallback = computeMultiInvestorFairness(-10, 0);
+    assert.equal(fallback.depositEachStroops, xlmToStroops(100));
+    assert.equal(fallback.yieldStroops, xlmToStroops(5));
+  });
+
+  it("formatRawRpcInspection serializes BigInts cleanly for live RPC inspection", () => {
+    const raw = formatRawRpcInspection({
+      vaultState: INITIAL_TESTNET_VAULT_STATE,
+      position: INITIAL_TESTNET_POSITION,
+      telemetry: {
+        method: "investor.get_position(user)",
+        latestLedger: 1_512_000,
+        minResourceFeeStroops: 31_500n,
+        cpuInstructions: 389_716,
+        readOnlyKeys: 4,
+        readWriteKeys: 0,
+        authEntryCount: 0,
+        diagnosticEventCount: 2,
+        latencyMs: 180,
+      },
+    });
+    const parsed = JSON.parse(raw) as {
+      rpcEndpoint: string;
+      telemetry: { minResourceFeeStroops: string; footprint: { readOnlyKeys: number } };
+      "vault.get_vault_state()": { total_assets: string };
+      "investor.get_position(account)": { current_value: string };
+    };
+    assert.match(parsed.rpcEndpoint, /soroban-testnet\.stellar\.org/);
+    assert.equal(parsed.telemetry.minResourceFeeStroops, "31500");
+    assert.equal(parsed.telemetry.footprint.readOnlyKeys, 4);
+    assert.equal(parsed["vault.get_vault_state()"].total_assets, "1050000000");
+    assert.equal(parsed["investor.get_position(account)"].current_value, "1050000000");
+  });
+
+  it("formatRawRpcInspection handles null states cleanly", () => {
+    const parsed = JSON.parse(
+      formatRawRpcInspection({ vaultState: null, position: null, telemetry: null })
+    ) as { telemetry: null; "vault.get_vault_state()": null };
+    assert.equal(parsed.telemetry, null);
+    assert.equal(parsed["vault.get_vault_state()"], null);
+  });
+
+  it("computeJudgeChecklistStatus tracks partial and complete evaluation progress", () => {
+    const empty = computeJudgeChecklistStatus({
+      walletReady: false,
+      tradedOnChain: false,
+      verifiedMechanism: false,
+    });
+    assert.equal(empty.completedCount, 0);
+    assert.equal(empty.totalCount, 3);
+
+    const partial = computeJudgeChecklistStatus({
+      walletReady: true,
+      tradedOnChain: false,
+      verifiedMechanism: true,
+    });
+    assert.equal(partial.completedCount, 2);
+
+    const done = computeJudgeChecklistStatus({
+      walletReady: true,
+      tradedOnChain: true,
+      verifiedMechanism: true,
+    });
+    assert.equal(done.completedCount, 3);
+  });
+
+  it("computeJudgeChecklistStatus preserves individual step flags accurately", () => {
+    const res = computeJudgeChecklistStatus({
+      walletReady: false,
+      tradedOnChain: true,
+      verifiedMechanism: false,
+    });
+    assert.equal(res.walletReady, false);
+    assert.equal(res.tradedOnChain, true);
+    assert.equal(res.verifiedMechanism, false);
+    assert.equal(res.completedCount, 1);
   });
 });

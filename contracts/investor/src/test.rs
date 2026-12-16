@@ -1146,3 +1146,88 @@ fn test_paused_then_resumed_vault_accepts_new_investments_again() {
     assert_eq!(s, 50 * XLM);
     assert!(!investor.get_position(&user).vault_paused);
 }
+
+#[test]
+fn test_soroban_resource_budget_cross_contract_operations() {
+    extern crate std;
+
+    let env = Env::default();
+    let (vault, _vault_id, investor, _investor_id, admin, _token, sac) = setup_ecosystem(&env);
+    let user = Address::generate(&env);
+
+    sac.mint(&user, &(200 * XLM));
+    sac.mint(&admin, &(20 * XLM));
+
+    // Soroban mainnet/testnet per-tx ceilings: 100_000_000 CPU instructions, 41_943_040 bytes RAM (40 MiB).
+    // Assert every operation stays far below 10% of the network ceiling.
+    const MAX_CPU_PER_OP: u64 = 10_000_000;
+    const MAX_MEM_PER_OP: u64 = 4_000_000;
+
+    env.cost_estimate().budget().reset_default();
+    let shares = investor.invest(&user, &(100 * XLM));
+    let invest_cpu = env.cost_estimate().budget().cpu_instruction_cost();
+    let invest_mem = env.cost_estimate().budget().memory_bytes_cost();
+    assert_eq!(shares, 100 * XLM);
+    assert!(invest_cpu > 0 && invest_cpu < MAX_CPU_PER_OP, "invest CPU={invest_cpu}");
+    assert!(invest_mem > 0 && invest_mem < MAX_MEM_PER_OP, "invest MEM={invest_mem}");
+
+    env.cost_estimate().budget().reset_default();
+    let new_price = vault.accrue(&(5 * XLM));
+    let accrue_cpu = env.cost_estimate().budget().cpu_instruction_cost();
+    let accrue_mem = env.cost_estimate().budget().memory_bytes_cost();
+    assert_eq!(new_price, 10_500_000);
+    assert!(accrue_cpu > 0 && accrue_cpu < MAX_CPU_PER_OP, "accrue CPU={accrue_cpu}");
+    assert!(accrue_mem > 0 && accrue_mem < MAX_MEM_PER_OP, "accrue MEM={accrue_mem}");
+
+    env.cost_estimate().budget().reset_default();
+    let pos = investor.get_position(&user);
+    let pos_cpu = env.cost_estimate().budget().cpu_instruction_cost();
+    let pos_mem = env.cost_estimate().budget().memory_bytes_cost();
+    assert_eq!(pos.current_value, 105 * XLM);
+    assert!(pos_cpu > 0 && pos_cpu < MAX_CPU_PER_OP, "get_position CPU={pos_cpu}");
+    assert!(pos_mem > 0 && pos_mem < MAX_MEM_PER_OP, "get_position MEM={pos_mem}");
+
+    env.cost_estimate().budget().reset_default();
+    let redeemed = investor.withdraw(&user, &shares);
+    let withdraw_cpu = env.cost_estimate().budget().cpu_instruction_cost();
+    let withdraw_mem = env.cost_estimate().budget().memory_bytes_cost();
+    assert_eq!(redeemed, 105 * XLM);
+    assert!(withdraw_cpu > 0 && withdraw_cpu < MAX_CPU_PER_OP, "withdraw CPU={withdraw_cpu}");
+    assert!(withdraw_mem > 0 && withdraw_mem < MAX_MEM_PER_OP, "withdraw MEM={withdraw_mem}");
+
+    std::println!(
+        "SOROBAN_BUDGET invest=({invest_cpu} cpu, {invest_mem} bytes) accrue=({accrue_cpu} cpu, {accrue_mem} bytes) get_position=({pos_cpu} cpu, {pos_mem} bytes) withdraw=({withdraw_cpu} cpu, {withdraw_mem} bytes)"
+    );
+}
+
+#[test]
+fn test_two_investor_fairness_zero_dilution_exact_example() {
+    let env = Env::default();
+    let (vault, _vault_id, investor, _investor_id, admin, _token, sac) = setup_ecosystem(&env);
+    let alice = Address::generate(&env);
+    let bob = Address::generate(&env);
+
+    sac.mint(&alice, &(100 * XLM));
+    sac.mint(&bob, &(100 * XLM));
+    sac.mint(&admin, &(5 * XLM));
+
+    // 1. Alice deposits 100 XLM at 1.0000 -> 100.0000000 shares
+    let alice_shares = investor.invest(&alice, &(100 * XLM));
+    assert_eq!(alice_shares, 100 * XLM);
+
+    // 2. Admin accrues +5 XLM -> price becomes 1.0500 XLM/share; Alice owns 105.00 XLM
+    let price_after = vault.accrue(&(5 * XLM));
+    assert_eq!(price_after, 10_500_000);
+    assert_eq!(investor.get_position(&alice).current_value, 105 * XLM);
+
+    // 3. Bob enters AFTER yield with 100 XLM -> receives floor(100 / 1.05) = 95.2380952 shares
+    let bob_shares = investor.invest(&bob, &(100 * XLM));
+    assert_eq!(bob_shares, 952_380_952);
+
+    // 4. Alice's position is NOT diluted (still 105 XLM); Bob starts at ~100 XLM (0 profit)
+    let alice_pos = investor.get_position(&alice);
+    let bob_pos = investor.get_position(&bob);
+    assert!(alice_pos.current_value >= 105 * XLM - 1);
+    assert!(bob_pos.current_value <= 100 * XLM);
+    assert!(bob_pos.profit <= 0);
+}
