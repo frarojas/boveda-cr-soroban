@@ -2,6 +2,7 @@ import * as StellarSdk from "@stellar/stellar-sdk";
 import { contract } from "@stellar/stellar-sdk";
 import {
   DEMO_ADMIN_ADDRESS,
+  INITIAL_TESTNET_EVENTS,
   INVESTOR_CONTRACT_ID,
   NATIVE_XLM_SAC_ID,
   NETWORK_PASSPHRASE,
@@ -11,11 +12,13 @@ import {
   formatApyPercent,
   formatSharePrice,
   formatXlm,
+  mergeVaultEvents,
   shortenAddress,
   type RawPositionReport,
   type RawVaultState,
   type TryScenarioId,
   type TrySimulationResult,
+  type TxPhase,
   type VaultActivityEvent,
 } from "./bovedaMeta.ts";
 
@@ -241,13 +244,33 @@ export async function fetchPositionReport(
   return unwrapContractResult<RawPositionReport>(tx.result, "investor");
 }
 
+function wrapSignerWithPhases(
+  signTransaction: contract.ClientOptions["signTransaction"],
+  onPhase?: (phase: TxPhase) => void
+): contract.ClientOptions["signTransaction"] {
+  if (!signTransaction || !onPhase || typeof signTransaction !== "function") {
+    return signTransaction;
+  }
+  return async (xdr, opts) => {
+    onPhase("signing");
+    const result = await signTransaction(xdr, opts);
+    onPhase("confirming");
+    return result;
+  };
+}
+
 export async function investTx(
   userAddress: string,
   amountStroops: bigint,
-  signTransaction: contract.ClientOptions["signTransaction"]
+  signTransaction: contract.ClientOptions["signTransaction"],
+  onPhase?: (phase: TxPhase) => void
 ): Promise<{ sharesReceived: bigint; txHash: string }> {
   try {
-    const client = await getInvestorClient(userAddress, signTransaction);
+    onPhase?.("simulating");
+    const client = await getInvestorClient(
+      userAddress,
+      wrapSignerWithPhases(signTransaction, onPhase)
+    );
     const tx = await client.invest({
       user: userAddress,
       amount: amountStroops,
@@ -265,10 +288,15 @@ export async function investTx(
 export async function withdrawTx(
   userAddress: string,
   shares: bigint,
-  signTransaction: contract.ClientOptions["signTransaction"]
+  signTransaction: contract.ClientOptions["signTransaction"],
+  onPhase?: (phase: TxPhase) => void
 ): Promise<{ assetsReceived: bigint; txHash: string }> {
   try {
-    const client = await getInvestorClient(userAddress, signTransaction);
+    onPhase?.("simulating");
+    const client = await getInvestorClient(
+      userAddress,
+      wrapSignerWithPhases(signTransaction, onPhase)
+    );
     const tx = await client.withdraw({
       user: userAddress,
       shares,
@@ -286,10 +314,15 @@ export async function withdrawTx(
 export async function accrueYieldTx(
   adminAddress: string,
   yieldStroops: bigint,
-  signTransaction: contract.ClientOptions["signTransaction"]
+  signTransaction: contract.ClientOptions["signTransaction"],
+  onPhase?: (phase: TxPhase) => void
 ): Promise<{ newPriceScaled: bigint; txHash: string }> {
   try {
-    const client = await getVaultClient(adminAddress, signTransaction);
+    onPhase?.("simulating");
+    const client = await getVaultClient(
+      adminAddress,
+      wrapSignerWithPhases(signTransaction, onPhase)
+    );
     const tx = await client.accrue({ yield_amount: yieldStroops });
     const sent = await tx.signAndSend();
     return {
@@ -304,10 +337,15 @@ export async function accrueYieldTx(
 export async function setVaultPausedTx(
   adminAddress: string,
   paused: boolean,
-  signTransaction: contract.ClientOptions["signTransaction"]
+  signTransaction: contract.ClientOptions["signTransaction"],
+  onPhase?: (phase: TxPhase) => void
 ): Promise<{ txHash: string }> {
   try {
-    const client = await getVaultClient(adminAddress, signTransaction);
+    onPhase?.("simulating");
+    const client = await getVaultClient(
+      adminAddress,
+      wrapSignerWithPhases(signTransaction, onPhase)
+    );
     const tx = await client.set_paused({ paused });
     const sent = await tx.signAndSend();
     unwrapContractResult<null>(sent.result, "vault");
@@ -359,9 +397,11 @@ const EPHEMERAL_STORAGE_KEY = "boveda_pura_vida_testnet_ephemeral_v1";
  * Retrieves or creates an ephemeral Stellar Testnet Keypair stored in localStorage
  * and ensures it is funded via Friendbot so any evaluator can test real on-chain flows in 1 click.
  */
-export async function getOrCreateFundedEphemeralKeypair(): Promise<StellarSdk.Keypair> {
+export async function getOrCreateFundedEphemeralKeypair(
+  forceNew = false
+): Promise<StellarSdk.Keypair> {
   let kp: StellarSdk.Keypair | null = null;
-  if (typeof window !== "undefined") {
+  if (!forceNew && typeof window !== "undefined") {
     try {
       const saved = window.localStorage.getItem(EPHEMERAL_STORAGE_KEY);
       if (saved) {
@@ -387,6 +427,10 @@ export async function getOrCreateFundedEphemeralKeypair(): Promise<StellarSdk.Ke
     await fundTestnetAccount(kp.publicKey());
   }
   return kp;
+}
+
+export async function rotateEphemeralKeypair(): Promise<StellarSdk.Keypair> {
+  return getOrCreateFundedEphemeralKeypair(true);
 }
 
 export function makeKeypairSigner(
@@ -659,23 +703,34 @@ function safeNative(scVal: StellarSdk.xdr.ScVal): unknown {
 }
 
 export async function fetchRecentVaultEvents(
-  limit = 12
+  limit = 14
 ): Promise<VaultActivityEvent[]> {
   try {
     const server = new StellarSdk.rpc.Server(TESTNET_RPC_URL);
     const latest = await server.getLatestLedger();
-    const startLedger = Math.max(1, latest.sequence - 10_000);
+    const filters = [
+      {
+        type: "contract" as const,
+        contractIds: [VAULT_CONTRACT_ID, INVESTOR_CONTRACT_ID],
+      },
+    ];
 
-    const res = await server.getEvents({
-      startLedger,
-      filters: [
-        {
-          type: "contract",
-          contractIds: [VAULT_CONTRACT_ID, INVESTOR_CONTRACT_ID],
-        },
-      ],
-      limit: 60,
-    });
+    let res;
+    try {
+      const wideStart = Math.max(1, latest.sequence - 16_500);
+      res = await server.getEvents({
+        startLedger: wideStart,
+        filters,
+        limit: 80,
+      });
+    } catch {
+      const safeStart = Math.max(1, latest.sequence - 8_000);
+      res = await server.getEvents({
+        startLedger: safeStart,
+        filters,
+        limit: 60,
+      });
+    }
 
     const decoded: VaultActivityEvent[] = [];
 
@@ -701,9 +756,8 @@ export async function fetchRecentVaultEvents(
     }
 
     const deduped = deduplicateVaultEvents(decoded);
-    deduped.sort((a, b) => b.ledger - a.ledger);
-    return deduped.slice(0, limit);
+    return mergeVaultEvents(deduped, INITIAL_TESTNET_EVENTS, limit);
   } catch {
-    return [];
+    return INITIAL_TESTNET_EVENTS.slice(0, limit);
   }
 }

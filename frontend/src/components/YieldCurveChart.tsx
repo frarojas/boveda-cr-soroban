@@ -1,17 +1,22 @@
 import { useId, useState } from "react";
 import {
   PRICE_SCALE,
+  formatApyPercent,
   formatSharePrice,
   formatXlm,
+  projectApyReturns,
+  xlmToStroops,
   type PriceHistoryPoint,
 } from "../lib/bovedaMeta";
 
 type ChartStage = "deposit" | "actual" | "simulated";
+type SimulatorTab = "accrue" | "apy";
 
 interface YieldCurveChartProps {
   historyPoints: PriceHistoryPoint[];
   currentPriceScaled: bigint;
   projectedPriceScaled: bigint;
+  estimatedApyBps: number;
   simYieldXlm: number;
   onChangeSimYield: (xlm: number) => void;
   depositedXlm: bigint;
@@ -39,6 +44,7 @@ export function YieldCurveChart({
   historyPoints,
   currentPriceScaled,
   projectedPriceScaled,
+  estimatedApyBps,
   simYieldXlm,
   onChangeSimYield,
   depositedXlm,
@@ -51,6 +57,7 @@ export function YieldCurveChart({
   const gradId = useId().replace(/:/g, "");
   const [focusedStage, setFocusedStage] = useState<ChartStage>("simulated");
   const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+  const [simTab, setSimTab] = useState<SimulatorTab>("accrue");
 
   const realized =
     historyPoints.length >= 2
@@ -146,6 +153,9 @@ export function YieldCurveChart({
 
   const hasUserPosition = depositedXlm > 0n || currentUserValue > 0n;
   const sample100ProjectedXlm = (100 * simPrice).toFixed(2);
+  const apyPrincipalBasis =
+    currentUserValue > 0n ? currentUserValue : xlmToStroops(100);
+  const apyHorizons = projectApyReturns(apyPrincipalBasis, estimatedApyBps);
 
   const computeNodeUserValue = (node: PlottedNode): string => {
     if (!hasUserPosition || userShares <= 0n) {
@@ -467,51 +477,105 @@ export function YieldCurveChart({
         </button>
       </div>
 
-      {/* Live readout + Interactive accrue scrubber */}
+      {/* Live readout + Interactive accrue scrubber / APY time projection */}
       <div
         className={`scrubber-block ${simSpotlighted ? "section-spotlight" : ""}`}
         id="simulador"
       >
-        <div className="scrubber-readout tabular">
-          <span className="scrubber-copy">
-            {activeCaption.label}: <strong>{activeCaption.value}</strong>
-          </span>
-          <span className="scrubber-delta">{activeCaption.delta}</span>
-        </div>
+        <div className="scrubber-header">
+          <div className="scrubber-readout tabular">
+            {simTab === "accrue" ? (
+              <>
+                <span className="scrubber-copy">
+                  {activeCaption.label}: <strong>{activeCaption.value}</strong>
+                </span>
+                <span className="scrubber-delta">{activeCaption.delta}</span>
+              </>
+            ) : (
+              <>
+                <span className="scrubber-copy">
+                  {currentUserValue > 0n
+                    ? `Proyección sobre tu posición (${formatXlm(apyPrincipalBasis)} XLM)`
+                    : "Proyección ejemplo sobre 100.00 XLM"}
+                </span>
+                <span className="scrubber-delta">
+                  APY actual {formatApyPercent(estimatedApyBps)}
+                </span>
+              </>
+            )}
+          </div>
 
-        <div className="scrubber-controls">
-          <label htmlFor="accrue-range" className="scrubber-label tabular">
-            Simular <code className="mono">accrue</code> (+{simYieldXlm} XLM)
-          </label>
-          <input
-            id="accrue-range"
-            type="range"
-            min={1}
-            max={50}
-            step={1}
-            value={simYieldXlm}
-            onChange={(e) => {
-              setFocusedStage("simulated");
-              onChangeSimYield(Number(e.target.value));
-            }}
-            className="yield-range"
-          />
-          <div className="quick-snaps" role="group" aria-label="Montos rápidos de simulación">
-            {QUICK_YIELDS.map((amt) => (
-              <button
-                key={amt}
-                type="button"
-                className={`snap-btn tabular ${simYieldXlm === amt ? "snap-btn--active" : ""}`}
-                onClick={() => {
-                  setFocusedStage("simulated");
-                  onChangeSimYield(amt);
-                }}
-              >
-                +{amt}
-              </button>
-            ))}
+          <div className="sim-mode-switch" role="tablist" aria-label="Modo de simulación">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={simTab === "accrue"}
+              className={`sim-tab ${simTab === "accrue" ? "sim-tab--active" : ""}`}
+              onClick={() => setSimTab("accrue")}
+            >
+              Simular accrue
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={simTab === "apy"}
+              className={`sim-tab ${simTab === "apy" ? "sim-tab--active" : ""}`}
+              onClick={() => setSimTab("apy")}
+            >
+              Proyección APY
+            </button>
           </div>
         </div>
+
+        {simTab === "accrue" ? (
+          <div className="scrubber-controls">
+            <label htmlFor="accrue-range" className="scrubber-label tabular">
+              Simular <code className="mono">accrue</code> (+{simYieldXlm} XLM)
+            </label>
+            <input
+              id="accrue-range"
+              type="range"
+              min={1}
+              max={50}
+              step={1}
+              value={simYieldXlm}
+              onChange={(e) => {
+                setFocusedStage("simulated");
+                onChangeSimYield(Number(e.target.value));
+              }}
+              className="yield-range"
+            />
+            <div className="quick-snaps" role="group" aria-label="Montos rápidos de simulación">
+              {QUICK_YIELDS.map((amt) => (
+                <button
+                  key={amt}
+                  type="button"
+                  className={`snap-btn tabular ${simYieldXlm === amt ? "snap-btn--active" : ""}`}
+                  onClick={() => {
+                    setFocusedStage("simulated");
+                    onChangeSimYield(amt);
+                  }}
+                >
+                  +{amt}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <div className="apy-horizons tabular" aria-label="Proyección por horizonte temporal">
+            {apyHorizons.map((h) => (
+              <div key={h.days} className="apy-horizon-item">
+                <span className="apy-horizon-label">{h.label}</span>
+                <span className="apy-horizon-val">
+                  {formatXlm(h.projectedValueStroops)} XLM
+                </span>
+                <span className="apy-horizon-profit">
+                  +{formatXlm(h.profitStroops)} XLM
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

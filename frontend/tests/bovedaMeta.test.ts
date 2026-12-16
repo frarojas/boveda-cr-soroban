@@ -16,8 +16,11 @@ import {
   formatSharePrice,
   formatXlm,
   isValidStellarAddress,
+  mergeVaultEvents,
+  parseAccountFromSearch,
   previewDepositShares,
   previewWithdrawAssets,
+  projectApyReturns,
   shortenAddress,
   simulateAccrueImpact,
   stroopsToXlm,
@@ -443,5 +446,64 @@ describe("computeVaultComposition, computePostTradePreview & filterVaultEvents",
       filterVaultEvents(mixed, "trades").map((e) => e.kind),
       ["invest", "withdraw"]
     );
+  });
+});
+
+describe("projectApyReturns, mergeVaultEvents & parseAccountFromSearch", () => {
+  it("projects 30d / 90d / 1y returns using exact BigInt math", () => {
+    const horizons = projectApyReturns(xlmToStroops(100), 6000); // 60% APY
+    assert.equal(horizons.length, 3);
+    // 1 year at 60% APY on 100 XLM = +60.00 XLM -> 160.00 XLM
+    assert.equal(horizons[2].days, 365);
+    assert.equal(horizons[2].profitStroops, xlmToStroops(60));
+    assert.equal(horizons[2].projectedValueStroops, xlmToStroops(160));
+    // 30d < 90d < 365d strictly monotonic
+    assert.ok(horizons[0].profitStroops > 0n);
+    assert.ok(horizons[1].profitStroops > horizons[0].profitStroops);
+    assert.ok(horizons[2].profitStroops > horizons[1].profitStroops);
+
+    const zeroApy = projectApyReturns(xlmToStroops(100), 0);
+    assert.equal(zeroApy[2].profitStroops, 0n);
+    assert.equal(zeroApy[2].projectedValueStroops, xlmToStroops(100));
+  });
+
+  it("merges live RPC events with verified baseline milestones without losing history or duplicating txHashes", () => {
+    const liveNew: VaultActivityEvent[] = [
+      {
+        id: "rpc-live-new",
+        ledger: 1_500_000,
+        source: "investor",
+        kind: "invest",
+        headline: "Nuevo inversor 50.00 XLM",
+        detail: "+47.61 shares",
+        txHash: "aaaa1111bbbb2222cccc3333dddd4444eeee5555ffff6666aaaa1111bbbb2222",
+      },
+      {
+        // Duplicate of verified accrue-5 by txHash + kind (live should win)
+        id: "rpc-live-accrue-dup",
+        ledger: 1_482_041,
+        source: "vault",
+        kind: "accrue",
+        headline: "accrue(+5.00 XLM) LIVE",
+        detail: "Live RPC copy",
+        txHash: INITIAL_TESTNET_EVENTS[0].txHash,
+        priceAfterScaled: 10_500_000n,
+      },
+    ];
+
+    const merged = mergeVaultEvents(liveNew, INITIAL_TESTNET_EVENTS, 10);
+    assert.equal(merged.length, 3);
+    assert.equal(merged[0].id, "rpc-live-new");
+    assert.equal(merged[1].id, "rpc-live-accrue-dup");
+    assert.equal(merged[2].id, "verified-invest-100");
+  });
+
+  it("validates ?account=G... query parameter safely", () => {
+    assert.equal(
+      parseAccountFromSearch(`?account=${DEMO_ADMIN_ADDRESS}`),
+      DEMO_ADMIN_ADDRESS
+    );
+    assert.equal(parseAccountFromSearch("?account=INVALID123"), null);
+    assert.equal(parseAccountFromSearch(""), null);
   });
 });

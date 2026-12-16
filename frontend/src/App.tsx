@@ -9,10 +9,12 @@ import {
   Coins,
   Copy,
   ExternalLink,
+  Link2,
   LogOut,
   Pause,
   Play,
   RefreshCw,
+  RotateCcw,
   ShieldCheck,
   TrendingUp,
   Wallet,
@@ -49,6 +51,7 @@ import {
   fundTestnetAccount,
   investTx,
   isValidStellarAddress,
+  parseAccountFromSearch,
   previewDepositShares,
   previewWithdrawAssets,
   setVaultPausedTx,
@@ -64,11 +67,12 @@ import {
   type RawVaultState,
   type TryScenarioId,
   type TrySimulationResult,
+  type TxPhase,
   type VaultActivityEvent,
 } from "./lib/bovedaContract";
 
 type ActionMode = "invest" | "withdraw";
-type NavSectionId = "boveda" | "simulador" | "contratos" | "actividad";
+type NavSectionId = "boveda" | "simulador" | "contratos" | "actividad" | "operar";
 
 interface TracePulseState {
   step: 0 | 1 | 2 | 3 | 4;
@@ -118,8 +122,14 @@ export default function App() {
   });
   const traceTimersRef = useRef<number[]>([]);
 
-  const [inspectAddress, setInspectAddress] = useState<string>(DEMO_ADMIN_ADDRESS);
-  const [inspectDraft, setInspectDraft] = useState<string>(DEMO_ADMIN_ADDRESS);
+  const [inspectAddress, setInspectAddress] = useState<string>(() => {
+    if (typeof window === "undefined") return DEMO_ADMIN_ADDRESS;
+    return parseAccountFromSearch(window.location.search) ?? DEMO_ADMIN_ADDRESS;
+  });
+  const [inspectDraft, setInspectDraft] = useState<string>(() => {
+    if (typeof window === "undefined") return DEMO_ADMIN_ADDRESS;
+    return parseAccountFromSearch(window.location.search) ?? DEMO_ADMIN_ADDRESS;
+  });
   const [showInspector, setShowInspector] = useState<boolean>(false);
 
   const [walletBalance, setWalletBalance] = useState<{
@@ -135,6 +145,7 @@ export default function App() {
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [autoSync, setAutoSync] = useState<boolean>(true);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [txPhase, setTxPhase] = useState<TxPhase | null>(null);
   const [isFunding, setIsFunding] = useState<boolean>(false);
   const [notice, setNotice] = useState<NoticeState | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -504,6 +515,73 @@ export default function App() {
     }
   };
 
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setShowInspector(false);
+        setNotice(null);
+        wallet.clearError();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [wallet]);
+
+  const syncAccountQueryParam = useCallback((addr: string) => {
+    if (typeof window === "undefined") return;
+    try {
+      const url = new URL(window.location.href);
+      if (addr && addr !== DEMO_ADMIN_ADDRESS) {
+        url.searchParams.set("account", addr);
+      } else {
+        url.searchParams.delete("account");
+      }
+      window.history.replaceState({}, "", url.toString());
+    } catch {
+      // Ignore history API restrictions
+    }
+  }, []);
+
+  const handleTxPhase = useCallback(
+    (phase: TxPhase) => {
+      setTxPhase(phase);
+      clearTraceTimers();
+      if (phase === "simulating") {
+        setTracePulse({ step: 2, mode: "running" });
+      } else if (phase === "signing") {
+        setTracePulse({ step: 3, mode: "running" });
+      } else if (phase === "confirming") {
+        setTracePulse({ step: 4, mode: "running" });
+      }
+    },
+    [clearTraceTimers]
+  );
+
+  const handleShareAccountLink = async () => {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    url.searchParams.set("account", activeAddress);
+    await handleCopy("share-link", url.toString());
+  };
+
+  const handleJumpToOrder = (mode: ActionMode) => {
+    setActionMode(mode);
+    const el = document.getElementById("operar");
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    if (spotlightTimerRef.current !== null) {
+      window.clearTimeout(spotlightTimerRef.current);
+    }
+    setSpotlightSection(null);
+    window.requestAnimationFrame(() => setSpotlightSection("operar"));
+    spotlightTimerRef.current = window.setTimeout(() => {
+      setSpotlightSection(null);
+      spotlightTimerRef.current = null;
+    }, 1500);
+  };
+
   const handleActionSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!wallet.address) {
@@ -519,13 +597,15 @@ export default function App() {
     }
 
     setIsSubmitting(true);
+    setTxPhase("simulating");
     setNotice(null);
     try {
       if (actionMode === "invest") {
         const { sharesReceived, txHash } = await investTx(
           wallet.address,
           parsedInputStroops,
-          wallet.signTransaction
+          wallet.signTransaction,
+          handleTxPhase
         );
         setNotice({
           kind: "ok",
@@ -536,7 +616,8 @@ export default function App() {
         const { assetsReceived, txHash } = await withdrawTx(
           wallet.address,
           parsedInputStroops,
-          wallet.signTransaction
+          wallet.signTransaction,
+          handleTxPhase
         );
         setNotice({
           kind: "ok",
@@ -551,6 +632,7 @@ export default function App() {
         checkAccountFunded(wallet.address).then(setWalletBalance),
       ]);
     } catch (err) {
+      setTracePulse({ step: 0, mode: "idle" });
       setNotice({
         kind: "err",
         text:
@@ -560,6 +642,7 @@ export default function App() {
       });
     } finally {
       setIsSubmitting(false);
+      setTxPhase(null);
     }
   };
 
@@ -571,13 +654,15 @@ export default function App() {
       return;
     }
     setIsSubmitting(true);
+    setTxPhase("simulating");
     setNotice(null);
     try {
       const yieldStroops = xlmToStroops(yieldNum);
       const { newPriceScaled, txHash } = await accrueYieldTx(
         wallet.address,
         yieldStroops,
-        wallet.signTransaction
+        wallet.signTransaction,
+        handleTxPhase
       );
       setNotice({
         kind: "ok",
@@ -590,25 +675,29 @@ export default function App() {
         checkAccountFunded(wallet.address).then(setWalletBalance),
       ]);
     } catch (err) {
+      setTracePulse({ step: 0, mode: "idle" });
       setNotice({
         kind: "err",
         text: err instanceof Error ? err.message : "No se pudo distribuir el rendimiento.",
       });
     } finally {
       setIsSubmitting(false);
+      setTxPhase(null);
     }
   };
 
   const handleTogglePause = async () => {
     if (!wallet.address || !vaultState) return;
     setIsSubmitting(true);
+    setTxPhase("simulating");
     setNotice(null);
     try {
       const nextPaused = !vaultState.paused;
       const { txHash } = await setVaultPausedTx(
         wallet.address,
         nextPaused,
-        wallet.signTransaction
+        wallet.signTransaction,
+        handleTxPhase
       );
       setNotice({
         kind: nextPaused ? "warn" : "ok",
@@ -617,14 +706,17 @@ export default function App() {
           : "Bóveda reanudada y lista para recibir inversiones.",
         txHash,
       });
+      triggerTraceCascade("ok");
       await refreshAll(activeAddress);
     } catch (err) {
+      setTracePulse({ step: 0, mode: "idle" });
       setNotice({
         kind: "err",
         text: err instanceof Error ? err.message : "No se pudo cambiar el estado de pausa.",
       });
     } finally {
       setIsSubmitting(false);
+      setTxPhase(null);
     }
   };
 
@@ -633,6 +725,7 @@ export default function App() {
     const cleaned = inspectDraft.trim();
     if (isValidStellarAddress(cleaned)) {
       setInspectAddress(cleaned);
+      syncAccountQueryParam(cleaned);
       setShowInspector(false);
       setNotice(null);
     } else {
@@ -672,7 +765,11 @@ export default function App() {
 
   const primaryActionLabel = (() => {
     if (!wallet.address) return "Conectar wallet para operar";
-    if (isSubmitting) return "Confirmando en Testnet...";
+    if (isSubmitting) {
+      if (txPhase === "simulating") return "1/3 Simulando en RPC...";
+      if (txPhase === "signing") return "2/3 Firmando transacción...";
+      return "3/3 Confirmando en ledger...";
+    }
     if (actionMode === "invest") {
       if (vaultState?.paused) return "Bóveda pausada";
       return parsedInputNumber > 0
@@ -773,7 +870,29 @@ export default function App() {
                   ) : (
                     <Wallet size={14} />
                   )}
-                  <span className="mono">{shortenAddress(wallet.address, 4, 4)}</span>
+                  <button
+                    type="button"
+                    className="wallet-addr-btn mono"
+                    onClick={() => void handleCopy("wallet-addr", wallet.address!)}
+                    title="Copiar dirección pública"
+                  >
+                    <span>{shortenAddress(wallet.address, 4, 4)}</span>
+                    {copiedId === "wallet-addr" ? (
+                      <Check size={11} className="wallet-copied-icon" />
+                    ) : (
+                      <Copy size={11} />
+                    )}
+                  </button>
+                  <a
+                    href={`https://stellar.expert/explorer/testnet/account/${wallet.address}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="wallet-ext-link"
+                    title="Ver cuenta en Stellar Expert"
+                    aria-label="Ver cuenta en Stellar Expert"
+                  >
+                    <ExternalLink size={12} />
+                  </a>
                   {walletBalance && (
                     <span className="wallet-bal tabular">
                       {walletBalance.xlmBalance.toLocaleString("en-US", {
@@ -784,6 +903,22 @@ export default function App() {
                     </span>
                   )}
                 </div>
+
+                {wallet.walletMode === "ephemeral" && (
+                  <button
+                    type="button"
+                    className="btn btn-icon"
+                    onClick={() => void wallet.rotateEphemeral()}
+                    disabled={wallet.isCreatingEphemeral || isSubmitting}
+                    aria-label="Generar nueva cuenta efímera en Testnet"
+                    title="Generar nueva cuenta efímera en Testnet (probar 2do inversor)"
+                  >
+                    <RotateCcw
+                      size={14}
+                      className={wallet.isCreatingEphemeral ? "icon-spin" : ""}
+                    />
+                  </button>
+                )}
 
                 {walletBalance &&
                   (!walletBalance.funded || walletBalance.xlmBalance < 20) && (
@@ -914,9 +1049,27 @@ export default function App() {
                       >
                         {showInspector
                           ? "Cerrar consulta"
-                          : `Cuenta demo ${shortenAddress(activeAddress, 4, 4)}`}
+                          : `Cuenta ${activeAddress === DEMO_ADMIN_ADDRESS ? "demo " : ""}${shortenAddress(activeAddress, 4, 4)}`}
                       </button>
                     )}
+                    <button
+                      type="button"
+                      className="inline-share-btn"
+                      onClick={() => void handleShareAccountLink()}
+                      title="Copiar enlace directo a esta posición (?account=...)"
+                    >
+                      {copiedId === "share-link" ? (
+                        <>
+                          <Check size={11} />
+                          <span>Enlace copiado</span>
+                        </>
+                      ) : (
+                        <>
+                          <Link2 size={11} />
+                          <span>Compartir</span>
+                        </>
+                      )}
+                    </button>
                   </div>
 
                   <div className="position-figure-row">
@@ -1000,6 +1153,7 @@ export default function App() {
                 vaultState?.price_per_share ?? BigInt(PRICE_SCALE)
               }
               projectedPriceScaled={accrueSimulation.nextPriceScaled}
+              estimatedApyBps={vaultState?.estimated_apy_bps ?? 0}
               simYieldXlm={simYieldXlm}
               onChangeSimYield={setSimYieldXlm}
               depositedXlm={position?.total_deposited ?? 0n}
@@ -1083,7 +1237,11 @@ export default function App() {
           </div>
 
           {/* RIGHT DOCKED ORDER RAIL */}
-          <aside className="order-plane" aria-label="Operar en la bóveda">
+          <aside
+            className={`order-plane ${spotlightSection === "operar" ? "section-spotlight" : ""}`}
+            id="operar"
+            aria-label="Operar en la bóveda"
+          >
             <div>
               <div className="order-tabs" role="tablist">
                 <button
@@ -1259,6 +1417,38 @@ export default function App() {
                 >
                   {primaryActionLabel}
                 </button>
+
+                {txPhase && (
+                  <div className="tx-stepper" role="status" aria-live="polite">
+                    {(
+                      [
+                        { id: "simulating", label: "Simulando RPC" },
+                        { id: "signing", label: "Firmando XDR" },
+                        { id: "confirming", label: "Confirmando ledger" },
+                      ] as const
+                    ).map((step, idx) => {
+                      const order = { simulating: 0, signing: 1, confirming: 2 };
+                      const currentIdx = order[txPhase];
+                      const state =
+                        idx < currentIdx
+                          ? "done"
+                          : idx === currentIdx
+                            ? "active"
+                            : "pending";
+                      return (
+                        <span
+                          key={step.id}
+                          className={`tx-step tx-step--${state}`}
+                        >
+                          <span className="tx-step-dot">
+                            {state === "done" ? <Check size={9} /> : idx + 1}
+                          </span>
+                          <span>{step.label}</span>
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
 
                 {!wallet.address && (
                   <button
@@ -1615,6 +1805,59 @@ export default function App() {
           </div>
         </section>
       </main>
+
+      {/* Compact Sticky Mobile Quick-Action Dock (< 640px) */}
+      <div className="mobile-dock" role="region" aria-label="Acciones rápidas en móvil">
+        <div className="mobile-dock-meta tabular">
+          <span className="mobile-dock-val">
+            {position ? formatXlm(position.current_value) : "0.00"} XLM
+          </span>
+          <span className="mobile-dock-sub">
+            {vaultState
+              ? `${formatSharePrice(vaultState.price_per_share)}/sh · ${formatApyPercent(vaultState.estimated_apy_bps)}`
+              : "1.0000/sh"}
+          </span>
+        </div>
+        <div className="mobile-dock-actions">
+          {!wallet.address ? (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary mobile-dock-btn"
+                onClick={() => void wallet.connectEphemeral()}
+                disabled={wallet.isCreatingEphemeral || wallet.isConnecting}
+              >
+                <Zap size={12} />
+                <span>{wallet.isCreatingEphemeral ? "..." : "Probar"}</span>
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary mobile-dock-btn"
+                onClick={() => handleJumpToOrder("invest")}
+              >
+                Invertir
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="btn btn-secondary mobile-dock-btn"
+                onClick={() => handleJumpToOrder("withdraw")}
+              >
+                Retirar
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary mobile-dock-btn"
+                onClick={() => handleJumpToOrder("invest")}
+              >
+                Invertir
+              </button>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

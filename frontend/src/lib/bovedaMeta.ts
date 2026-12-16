@@ -107,6 +107,15 @@ export interface PostTradePreview {
 
 export type ActivityFilter = "all" | "yield" | "trades";
 
+export type TxPhase = "simulating" | "signing" | "confirming";
+
+export interface ApyProjectionHorizon {
+  days: number;
+  label: string;
+  projectedValueStroops: bigint;
+  profitStroops: bigint;
+}
+
 export function stroopsToXlm(stroops: bigint | number): number {
   return Number(stroops) / STROOPS_PER_XLM;
 }
@@ -518,4 +527,77 @@ export function filterVaultEvents(
     return events.filter((ev) => ev.kind === "accrue");
   }
   return events.filter((ev) => ev.kind === "invest" || ev.kind === "withdraw");
+}
+
+const DEFAULT_APY_HORIZONS = [
+  { days: 30, label: "30 días" },
+  { days: 90, label: "90 días" },
+  { days: 365, label: "1 año" },
+];
+
+/**
+ * Projects future value and profit for `principalStroops` at the current Vault APY (in bps)
+ * across standard time horizons (30d / 90d / 1y) using exact BigInt arithmetic.
+ */
+export function projectApyReturns(
+  principalStroops: bigint,
+  apyBps: number,
+  horizons: Array<{ days: number; label: string }> = DEFAULT_APY_HORIZONS
+): ApyProjectionHorizon[] {
+  const safePrincipal = principalStroops > 0n ? principalStroops : 0n;
+  const safeBps =
+    Number.isFinite(apyBps) && apyBps > 0 ? BigInt(Math.round(apyBps)) : 0n;
+
+  return horizons.map(({ days, label }) => {
+    const safeDays = days > 0 ? BigInt(Math.round(days)) : 0n;
+    const profitStroops =
+      (safePrincipal * safeBps * safeDays) / (10_000n * 365n);
+    return {
+      days,
+      label,
+      projectedValueStroops: safePrincipal + profitStroops,
+      profitStroops,
+    };
+  });
+}
+
+/**
+ * Merges live RPC events with verified baseline on-chain milestones without duplicates,
+ * preserving live data first and preventing old verified history from vanishing when
+ * Soroban RPC's ~24h event retention window rolls over.
+ */
+export function mergeVaultEvents(
+  liveEvents: VaultActivityEvent[],
+  baselineEvents: VaultActivityEvent[],
+  limit = 14
+): VaultActivityEvent[] {
+  const merged: VaultActivityEvent[] = [];
+  const seenKeys = new Set<string>();
+
+  const makeKey = (ev: VaultActivityEvent) =>
+    ev.txHash ? `${ev.txHash.toLowerCase()}:${ev.kind}` : ev.id;
+
+  for (const ev of [...liveEvents, ...baselineEvents]) {
+    const key = makeKey(ev);
+    if (seenKeys.has(key)) continue;
+    seenKeys.add(key);
+    merged.push(ev);
+  }
+
+  merged.sort((a, b) => b.ledger - a.ledger);
+  return merged.slice(0, limit);
+}
+
+/**
+ * Extracts and validates a Stellar public address from a URL query string (?account=G...).
+ */
+export function parseAccountFromSearch(search: string): string | null {
+  if (!search) return null;
+  try {
+    const params = new URLSearchParams(search);
+    const raw = params.get("account")?.trim() ?? "";
+    return isValidStellarAddress(raw) ? raw : null;
+  } catch {
+    return null;
+  }
 }

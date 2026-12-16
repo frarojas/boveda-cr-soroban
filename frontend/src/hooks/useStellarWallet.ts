@@ -5,6 +5,7 @@ import { NETWORK_PASSPHRASE } from "../lib/bovedaMeta";
 import {
   getOrCreateFundedEphemeralKeypair,
   makeKeypairSigner,
+  rotateEphemeralKeypair,
 } from "../lib/bovedaContract";
 
 type WalletKitModule = typeof import("@creit-tech/stellar-wallets-kit");
@@ -144,6 +145,22 @@ export function useStellarWallet() {
     }
   }, []);
 
+  const rotateEphemeral = useCallback(async () => {
+    setError(null);
+    setIsCreatingEphemeral(true);
+    try {
+      const kp = await rotateEphemeralKeypair();
+      ephemeralKpRef.current = kp;
+      setAddress(kp.publicKey());
+      setWalletName("Cuenta efímera Testnet");
+      setWalletMode("ephemeral");
+    } catch (err) {
+      setError(extractErrorMessage(err));
+    } finally {
+      setIsCreatingEphemeral(false);
+    }
+  }, []);
+
   const disconnect = useCallback(async () => {
     if (walletMode === "extension") {
       try {
@@ -193,6 +210,7 @@ export function useStellarWallet() {
     error,
     connect,
     connectEphemeral,
+    rotateEphemeral,
     disconnect,
     signTransaction,
     clearError: () => setError(null),
