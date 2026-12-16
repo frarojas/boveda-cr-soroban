@@ -601,3 +601,83 @@ export function parseAccountFromSearch(search: string): string | null {
     return null;
   }
 }
+
+/**
+ * Builds a clean, BigInt-safe JSON audit snapshot of live Testnet Vault state, SAC solvency,
+ * active investor position, and recent on-chain events for 1-click export.
+ */
+export function buildAuditSnapshot(params: {
+  account: string;
+  vaultState: RawVaultState | null;
+  position: RawPositionReport | null;
+  solvency: SolvencyStatus;
+  composition: VaultComposition;
+  events: VaultActivityEvent[];
+  generatedAt?: Date;
+}): string {
+  const {
+    account,
+    vaultState,
+    position,
+    solvency,
+    composition,
+    events,
+    generatedAt = new Date(),
+  } = params;
+
+  const payload = {
+    project: "Bóveda Pura Vida",
+    network: "Stellar Soroban Testnet",
+    generatedAt: generatedAt.toISOString(),
+    contracts: {
+      vault: VAULT_CONTRACT_ID,
+      investor: INVESTOR_CONTRACT_ID,
+      nativeXlmSac: NATIVE_XLM_SAC_ID,
+    },
+    vault: vaultState
+      ? {
+          admin: vaultState.admin,
+          totalAssetsXlm: formatXlm(vaultState.total_assets, 7),
+          totalShares: formatXlm(vaultState.total_shares, 7),
+          pricePerShareXlm: formatSharePrice(vaultState.price_per_share),
+          totalYieldAccruedXlm: formatXlm(vaultState.total_yield_accrued, 7),
+          accrueCount: vaultState.accrue_count,
+          estimatedApy: formatApyPercent(vaultState.estimated_apy_bps),
+          paused: vaultState.paused,
+          sacSolvency: {
+            verified: solvency.verified,
+            solvent: solvency.solvent,
+            ratioPct: solvency.ratioPct,
+            sacBalanceXlm:
+              solvency.sacBalanceStroops !== null
+                ? formatXlm(solvency.sacBalanceStroops, 7)
+                : null,
+          },
+          composition: {
+            principalPct: composition.principalPct,
+            yieldPct: composition.yieldPct,
+          },
+        }
+      : null,
+    account: {
+      address: account,
+      shares: position ? formatXlm(position.shares, 7) : "0.0000000",
+      currentValueXlm: position ? formatXlm(position.current_value, 7) : "0.0000000",
+      totalDepositedXlm: position ? formatXlm(position.total_deposited, 7) : "0.0000000",
+      totalWithdrawnXlm: position ? formatXlm(position.total_withdrawn, 7) : "0.0000000",
+      profitXlm: position ? formatXlm(position.profit, 7) : "0.0000000",
+      poolSharePct: composition.userPoolSharePct,
+    },
+    recentEvents: events.map((ev) => ({
+      id: ev.id,
+      ledger: ev.ledger,
+      source: ev.source,
+      kind: ev.kind,
+      headline: ev.headline,
+      detail: ev.detail,
+      txHash: ev.txHash ?? null,
+    })),
+  };
+
+  return JSON.stringify(payload, null, 2);
+}

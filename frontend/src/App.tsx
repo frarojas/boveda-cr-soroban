@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Coins,
   Copy,
+  Download,
   ExternalLink,
   Link2,
   LogOut,
@@ -36,6 +37,7 @@ import {
   VAULT_EXPERT_URL,
   VAULT_LAB_URL,
   accrueYieldTx,
+  buildAuditSnapshot,
   buildPriceHistory,
   checkAccountFunded,
   computePostTradePreview,
@@ -563,6 +565,31 @@ export default function App() {
     const url = new URL(window.location.href);
     url.searchParams.set("account", activeAddress);
     await handleCopy("share-link", url.toString());
+  };
+
+  const handleExportAuditJson = () => {
+    if (typeof window === "undefined") return;
+    const json = buildAuditSnapshot({
+      account: activeAddress,
+      vaultState,
+      position,
+      solvency,
+      composition: vaultComposition,
+      events,
+    });
+    const blob = new Blob([json], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `boveda-auditoria-${activeAddress.slice(0, 6).toLowerCase()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    setNotice({
+      kind: "ok",
+      text: "Reporte JSON de auditoría descargado con estado del Vault, solvencia SAC y eventos.",
+    });
   };
 
   const handleJumpToOrder = (mode: ActionMode) => {
@@ -1631,7 +1658,20 @@ export default function App() {
             className={`audit-col ${spotlightSection === "contratos" ? "section-spotlight" : ""}`}
             id="contratos"
           >
-            <h2 className="audit-heading">Contratos desplegados en Testnet</h2>
+            <div className="audit-heading-row">
+              <h2 className="audit-heading">Contratos desplegados en Testnet</h2>
+              <a
+                href="https://github.com/frarojas/boveda-cr-soroban/actions"
+                target="_blank"
+                rel="noreferrer"
+                className="ci-pill tabular"
+                title="Ver pruebas automatizadas y compilación Wasm en GitHub Actions"
+              >
+                <ShieldCheck size={11} />
+                <span>156 tests · CI</span>
+                <ExternalLink size={10} />
+              </a>
+            </div>
             <ul className="contract-list">
               <li className="contract-row">
                 <div>
@@ -1731,25 +1771,36 @@ export default function App() {
           >
             <div className="audit-heading-row">
               <h2 className="audit-heading">Actividad reciente en cadena</h2>
-              <div className="activity-filters" role="group" aria-label="Filtrar actividad">
-                {(
-                  [
-                    { id: "all", label: "Todos" },
-                    { id: "yield", label: "Rendimientos" },
-                    { id: "trades", label: "Operaciones" },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    className={`filter-pill ${
-                      activityFilter === tab.id ? "filter-pill--active" : ""
-                    }`}
-                    onClick={() => setActivityFilter(tab.id)}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
+              <div className="activity-head-tools">
+                <div className="activity-filters" role="group" aria-label="Filtrar actividad">
+                  {(
+                    [
+                      { id: "all", label: "Todos" },
+                      { id: "yield", label: "Rendimientos" },
+                      { id: "trades", label: "Operaciones" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      className={`filter-pill ${
+                        activityFilter === tab.id ? "filter-pill--active" : ""
+                      }`}
+                      onClick={() => setActivityFilter(tab.id)}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  className="mini-btn"
+                  onClick={handleExportAuditJson}
+                  title="Descargar reporte JSON auditable de posición, solvencia SAC y eventos"
+                >
+                  <Download size={11} />
+                  <span>JSON</span>
+                </button>
               </div>
             </div>
             {filteredEvents.length === 0 ? (

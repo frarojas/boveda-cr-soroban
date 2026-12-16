@@ -102,7 +102,12 @@ export function mapContractError(
       ? errVal.message
       : typeof errVal === "string"
         ? errVal
-        : String(errVal ?? "");
+        : errVal &&
+            typeof errVal === "object" &&
+            "message" in errVal &&
+            typeof (errVal as { message?: unknown }).message === "string"
+          ? (errVal as { message: string }).message
+          : String(errVal ?? "");
 
   if (/rejected|declined|cancel/i.test(raw)) {
     return new Error("Firma cancelada en la wallet.");

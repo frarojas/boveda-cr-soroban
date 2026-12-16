@@ -1856,6 +1856,32 @@ a:focus-visible {
   margin-bottom: 0;
 }
 
+.activity-head-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ci-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(40, 184, 115, 0.34);
+  background-color: var(--jade-wash);
+  color: var(--jade-bright);
+  font-size: 11.5px;
+  font-weight: 600;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.ci-pill:hover {
+  border-color: var(--jade);
+  text-decoration: none;
+}
+
 .activity-filters {
   display: inline-flex;
   align-items: center;
