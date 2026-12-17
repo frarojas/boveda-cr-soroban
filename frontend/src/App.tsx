@@ -122,6 +122,7 @@ export default function App() {
   const [rpcTelemetry, setRpcTelemetry] = useState<SorobanRpcTelemetry | null>(null);
   const [showRpcPayload, setShowRpcPayload] = useState<boolean>(false);
   const [showJudgeGuide, setShowJudgeGuide] = useState<boolean>(false);
+  const guideRef = useRef<HTMLDivElement | null>(null);
   const [judgeTraded, setJudgeTraded] = useState<boolean>(false);
   const [judgeVerified, setJudgeVerified] = useState<boolean>(false);
   const [activityFilter, setActivityFilter] = useState<ActivityFilter>("all");
@@ -566,6 +567,17 @@ export default function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [wallet]);
 
+  useEffect(() => {
+    if (!showJudgeGuide || typeof document === "undefined") return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (guideRef.current && !guideRef.current.contains(e.target as Node)) {
+        setShowJudgeGuide(false);
+      }
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [showJudgeGuide]);
+
   const syncAccountQueryParam = useCallback((addr: string) => {
     if (typeof window === "undefined") return;
     try {
@@ -909,7 +921,7 @@ export default function App() {
           </nav>
 
           <div className="topbar-actions">
-            <div className="guide-anchor">
+            <div className="guide-anchor" ref={guideRef}>
               <button
                 type="button"
                 className={`btn btn-guide tabular ${judgeGuide.completedCount === judgeGuide.totalCount ? "btn-guide--done" : ""}`}
@@ -1297,7 +1309,10 @@ export default function App() {
                     </span>
                   </div>
 
-                  <div className="rate-stat">
+                  <div
+                    className="rate-stat"
+                    title="APY anualizado on-chain desde el último accrue() con tope de seguridad del contrato en 500.00%"
+                  >
                     <span className="rate-label">APY estimado</span>
                     <span className="rate-value rate-value--jade tabular">
                       {vaultState
@@ -1306,7 +1321,7 @@ export default function App() {
                     </span>
                     <span className="rate-sub tabular">
                       {vaultState
-                        ? `${vaultState.accrue_count} distribución${vaultState.accrue_count === 1 ? "" : "es"}`
+                        ? `${vaultState.accrue_count} distribución${vaultState.accrue_count === 1 ? "" : "es"}${vaultState.estimated_apy_bps >= 50_000 ? " · tope 500%" : ""}`
                         : "En cadena"}
                     </span>
                   </div>
@@ -2071,6 +2086,27 @@ export default function App() {
           </div>
         </section>
       </main>
+
+      <footer className="desk-footer">
+        <div className="desk-footer-inner">
+          <span>Bóveda Pura Vida · Vault DeFi + Contrato Inversor en Stellar Soroban Testnet</span>
+          <div className="desk-footer-links">
+            <a
+              href="https://github.com/frarojas/boveda-cr-soroban"
+              target="_blank"
+              rel="noreferrer"
+            >
+              GitHub
+            </a>
+            <a href={VAULT_EXPERT_URL} target="_blank" rel="noreferrer">
+              Vault Expert
+            </a>
+            <a href={INVESTOR_EXPERT_URL} target="_blank" rel="noreferrer">
+              Investor Expert
+            </a>
+          </div>
+        </div>
+      </footer>
 
       {/* Compact Sticky Mobile Quick-Action Dock (< 640px) */}
       <div className="mobile-dock" role="region" aria-label="Acciones rápidas en móvil">

@@ -930,17 +930,17 @@ a:focus-visible {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 10px 18px;
   flex-wrap: wrap;
 }
 
 .scrubber-readout {
   flex: 1;
-  min-width: 220px;
+  min-width: 240px;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  align-items: baseline;
+  justify-content: flex-start;
+  gap: 4px 10px;
   font-size: 13px;
   flex-wrap: wrap;
 }
@@ -2265,6 +2265,40 @@ a:focus-visible {
   color: #cbd5e1;
 }
 
+.desk-footer {
+  border-top: 1px solid var(--rule);
+  margin-top: 8px;
+}
+
+.desk-footer-inner {
+  max-width: 1340px;
+  margin: 0 auto;
+  padding: 16px 28px 22px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.desk-footer-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.desk-footer-links a {
+  color: var(--ink-soft);
+  text-decoration: none;
+  transition: color 140ms ease;
+}
+
+.desk-footer-links a:hover {
+  color: var(--ink);
+}
+
 /* =========================================================
    Responsive Breakpoints
    ========================================================= */
@@ -2305,6 +2339,20 @@ a:focus-visible {
 
   .fairness-grid {
     grid-template-columns: 1fr;
+  }
+
+  .position-eyeline {
+    gap: 6px;
+    font-size: 12px;
+  }
+
+  .inline-share-btn {
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+
+  .desk-footer-inner {
+    padding: 14px 16px 18px;
   }
 
   .trace-band {
