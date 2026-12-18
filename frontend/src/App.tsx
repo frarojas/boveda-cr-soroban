@@ -930,7 +930,7 @@ export default function App() {
               <span
                 className={`status-dot ${vaultState?.paused ? "status-dot--paused" : ""}`}
               />
-              <span>{vaultState?.paused ? "Bóveda pausada" : "Stellar Testnet"}</span>
+              <span>{vaultState?.paused ? "Pausada" : "Testnet"}</span>
             </span>
           </div>
 
@@ -1366,7 +1366,7 @@ export default function App() {
                     </span>
                     <span className="rate-sub tabular">
                       {vaultState
-                        ? `${vaultState.accrue_count} distribución${vaultState.accrue_count === 1 ? "" : "es"}${vaultState.estimated_apy_bps >= 50_000 ? " · tope 500%" : ""}`
+                        ? `${vaultState.accrue_count} distrib.${vaultState.estimated_apy_bps >= 50_000 ? " · tope 500%" : ""}`
                         : "En cadena"}
                     </span>
                   </div>
