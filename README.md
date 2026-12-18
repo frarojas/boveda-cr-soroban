@@ -10,7 +10,8 @@ Aplicación DeFi completa en **Stellar Soroban Testnet** compuesta por **dos con
 1. **Vault (`boveda-vault`):** Bóveda de rendimiento basada en *shares* respaldada al 100% por **Native XLM SAC**. Permite `deposit`, `withdraw`, consultar `shares_of`, ver el `price_per_share` y ejecutar la función administrativa `accrue(yield_amount)` que inyecta rendimiento real en XLM y eleva el precio por share.
 2. **Contrato Inversor (`boveda-investor`):** Se conecta al Vault usando `#[contractclient(name = "VaultClient")]` para invertir (`invest`), retirar (`withdraw`) y leer la posición en tiempo real (`get_position`), manejando todos los errores cross-contract con `try_*` (`try_deposit`, `try_withdraw`, `try_get_vault_state`, `try_convert_to_assets`, `try_price_per_share`).
 
-**Demo en vivo (GitHub Pages):** https://frarojas.github.io/boveda-cr-soroban/
+**Demo en vivo (GitHub Pages):** https://frarojas.github.io/boveda-cr-soroban/  
+**Video demo (< 60s · flujo real en Testnet):** [Ver `docs/demo-60s.mp4`](./docs/demo-60s.mp4) (`invest(100 XLM)` → `accrue(+5 XLM)` → subida de precio y posición → captura `try_*` en RPC)
 
 ![Bóveda Pura Vida — Mesa de rendimiento y trazador cross-contract en Stellar Soroban Testnet](./docs/preview.png)
 
@@ -176,38 +177,21 @@ Abrí `http://localhost:5173`, hacé clic en **`Probar sin wallet`** (o conectá
 
 ---
 
-## Guión para el video demo de 60 segundos
-
-Usá este guión exacto con los botones actuales de la interfaz para mostrar el flujo completo en 1 minuto sin cortes:
-
-- **0:00 – 0:12 · Apertura y estado en vivo en Testnet:**
-  Abrí https://frarojas.github.io/boveda-cr-soroban/. Señalá **Tu posición en la bóveda**, **Precio por share**, **APY estimado**, la solvencia **`100.0% en XLM SAC`** y la barra cross-contract inferior (`Cuenta → BovedaInvestor → authorize_as_current_contract + try_* → BovedaVault + XLM SAC`).
-  > *"Esto es Bóveda Pura Vida: un Vault DeFi en XLM y un Contrato Inversor conectados cross-contract con `#[contractclient]` y `try_*` en Stellar Soroban Testnet."*
-- **0:12 – 0:28 · Paso 1 — Invertir vía `BovedaInvestorContract`:**
-  Conectá tu wallet Testnet (o hacé clic en **`Probar sin wallet`** para crear y fondear una cuenta efímera en 1 clic). En la pestaña **`Invertir`**, dejá **`100.00 XLM`** y presioná **`Invertir 100.00 XLM`**. Mostrá el aviso verde con el enlace a la transacción y las **shares acreditadas** actualizadas.
-  > *"Invierto 100 XLM pasando por el Contrato Inversor, que autoriza el transfer y ejecuta `try_deposit()` en el Vault. Ya tenemos nuestras shares acreditadas on-chain."*
-- **0:28 – 0:46 · Paso 2 — Ejecutar `accrue(5)` (solo Admin) y ver subir la posición:**
-  En la sección **`Distribuir rendimiento`**, hacé clic en **`Ejecutar accrue`** (si estás con la cuenta admin) o en **`Copiar accrue CLI`** para ejecutarlo desde tu terminal. Con **`Auto 20s`** activo (o al presionar actualizar), mostrá el pulso verde del salto de **`Precio por share`**, el banner de rendimiento detectado, el nuevo valor de **Tu posición en la bóveda** y el nuevo evento `accrue(+5.00 XLM)` en **`Actividad reciente en cadena`**.
-  > *"Ahora el admin ejecuta `accrue(5)` inyectando 5 XLM reales al Vault sin emitir nuevas shares. La interfaz detecta el salto en el precio por share y nuestra posición sube al instante."*
-- **0:46 – 1:00 · Paso 3 — Prueba en vivo de `try_*` y cierre:**
-  Hacé clic en **`Retiro excedido`** (o **`accrue sin admin`**) en **`Probar captura en RPC`** para mostrar en pantalla el error capturado en tiempo real contra Soroban Testnet RPC sin gastar gas, y cerrá mostrando los links de Stellar Expert en **`Contratos desplegados en Testnet`**.
-  > *"Además validamos el manejo de errores `try_*` directo contra el RPC de Testnet con telemetría real de Soroban y mantenemos 170 tests automatizados en verde. ¡Pura vida!"*
-
----
-
 ## Estructura del repositorio
 
 ```text
 boveda-cr-soroban/
 ├── Cargo.toml
 ├── docs/
-│   └── preview.png      # Captura HD en vivo de la interfaz en Stellar Testnet
+│   ├── preview.png      # Captura HD en vivo de la interfaz en Stellar Testnet
+│   └── demo-60s.mp4     # Video demo HD (< 60s) con flujo real en Stellar Testnet
 ├── contracts/
 │   ├── vault/           # Contrato Vault (deposit, withdraw, accrue, shares_of, price_per_share)
 │   └── investor/        # Contrato Inversor (#[contractclient] + try_* + get_position)
 ├── frontend/            # Interfaz web React + TypeScript + Stellar Wallets Kit + Cuenta Efímera
 │   ├── public/          # og-preview.png + favicon.svg
+│   ├── scripts/         # verify-testnet.ts (auditoría CLI en vivo contra Testnet)
 │   ├── src/
-│   └── tests/           # 68 pruebas unitarias TypeScript (node:test)
+│   └── tests/           # 80 pruebas unitarias TypeScript (node:test)
 └── .github/workflows/   # CI de contratos Rust + tests/build/deploy en GitHub Pages
 ```
