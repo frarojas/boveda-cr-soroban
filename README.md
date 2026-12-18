@@ -4,6 +4,7 @@
 [![Deploy GitHub Pages](https://github.com/frarojas/boveda-cr-soroban/actions/workflows/deploy-pages.yml/badge.svg)](https://github.com/frarojas/boveda-cr-soroban/actions/workflows/deploy-pages.yml)
 ![Automated Tests](https://img.shields.io/badge/tests-170%20passing%20(90%20Rust%20%2B%2080%20TS)-28b873)
 ![Network](https://img.shields.io/badge/Stellar%20Soroban-Testnet%20Live-101318)
+[![Video Demo YouTube](https://img.shields.io/badge/Video%20Demo-YouTube%20(47s)-ff0033?logo=youtube&logoColor=white)](https://youtu.be/-8yRqiSiLhE)
 
 Aplicación DeFi completa en **Stellar Soroban Testnet** compuesta por **dos contratos inteligentes que interactúan entre sí** y una interfaz web en vivo lista para probar **en 1 clic sin instalar wallet**:
 
@@ -11,9 +12,9 @@ Aplicación DeFi completa en **Stellar Soroban Testnet** compuesta por **dos con
 2. **Contrato Inversor (`boveda-investor`):** Se conecta al Vault usando `#[contractclient(name = "VaultClient")]` para invertir (`invest`), retirar (`withdraw`) y leer la posición en tiempo real (`get_position`), manejando todos los errores cross-contract con `try_*` (`try_deposit`, `try_withdraw`, `try_get_vault_state`, `try_convert_to_assets`, `try_price_per_share`).
 
 **Demo en vivo (GitHub Pages):** https://frarojas.github.io/boveda-cr-soroban/  
-**Video demo (< 60s · flujo real en Testnet):** [Ver `docs/demo-60s.mp4`](./docs/demo-60s.mp4) (`invest(100 XLM)` → `accrue(+5 XLM)` → subida de precio y posición → captura `try_*` en RPC)
+**Video demo (47s · flujo real en Testnet):** https://youtu.be/-8yRqiSiLhE *(respaldo local: [docs/demo-60s.mp4](./docs/demo-60s.mp4))*
 
-![Bóveda Pura Vida — Mesa de rendimiento y trazador cross-contract en Stellar Soroban Testnet](./docs/preview.png)
+[![Bóveda Pura Vida — Ver video demo en YouTube (invest → accrue → subida de posición → try_* RPC)](./docs/preview.png)](https://youtu.be/-8yRqiSiLhE)
 
 ---
 
