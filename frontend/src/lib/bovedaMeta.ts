@@ -17,6 +17,9 @@ export const VAULT_EXPERT_URL = `https://stellar.expert/explorer/testnet/contrac
 export const INVESTOR_EXPERT_URL = `https://stellar.expert/explorer/testnet/contract/${INVESTOR_CONTRACT_ID}`;
 export const VAULT_LAB_URL = `https://lab.stellar.org/r/testnet/contract/${VAULT_CONTRACT_ID}`;
 export const INVESTOR_LAB_URL = `https://lab.stellar.org/r/testnet/contract/${INVESTOR_CONTRACT_ID}`;
+export const DEMO_VIDEO_YOUTUBE_ID = "-8yRqiSiLhE";
+export const DEMO_VIDEO_URL = `https://youtu.be/${DEMO_VIDEO_YOUTUBE_ID}`;
+export const DEMO_VIDEO_EMBED_URL = `https://www.youtube-nocookie.com/embed/${DEMO_VIDEO_YOUTUBE_ID}?autoplay=1&rel=0`;
 
 export interface RawVaultState {
   admin: string;

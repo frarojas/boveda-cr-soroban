@@ -21,12 +21,15 @@ import {
   Terminal,
   TrendingUp,
   Wallet,
+  X,
   Zap,
 } from "lucide-react";
 import { YieldCurveChart } from "./components/YieldCurveChart";
 import { useStellarWallet } from "./hooks/useStellarWallet";
 import {
   DEMO_ADMIN_ADDRESS,
+  DEMO_VIDEO_EMBED_URL,
+  DEMO_VIDEO_URL,
   INITIAL_TESTNET_EVENTS,
   INITIAL_TESTNET_POSITION,
   INITIAL_TESTNET_VAULT_STATE,
@@ -121,6 +124,8 @@ export default function App() {
   const [trySimResult, setTrySimResult] = useState<TrySimulationResult | null>(null);
   const [rpcTelemetry, setRpcTelemetry] = useState<SorobanRpcTelemetry | null>(null);
   const [showRpcPayload, setShowRpcPayload] = useState<boolean>(false);
+  const [showDemoVideo, setShowDemoVideo] = useState<boolean>(false);
+  const demoDialogRef = useRef<HTMLDialogElement | null>(null);
   const [showJudgeGuide, setShowJudgeGuide] = useState<boolean>(false);
   const guideRef = useRef<HTMLDivElement | null>(null);
   const [judgeTraded, setJudgeTraded] = useState<boolean>(false);
@@ -578,6 +583,36 @@ export default function App() {
     return () => document.removeEventListener("mousedown", onPointerDown);
   }, [showJudgeGuide]);
 
+  useEffect(() => {
+    const dialog = demoDialogRef.current;
+    if (!dialog) return;
+    if (showDemoVideo) {
+      if (!dialog.open) {
+        dialog.showModal();
+      }
+    } else if (dialog.open) {
+      dialog.close();
+    }
+  }, [showDemoVideo]);
+
+  const handleDemoDialogClick = (e: React.MouseEvent<HTMLDialogElement>) => {
+    // Fallback for browsers without native HTMLDialogElement closedby="any" support (e.g. Safari)
+    if (typeof HTMLDialogElement !== "undefined" && "closedBy" in HTMLDialogElement.prototype) {
+      return;
+    }
+    const dialog = demoDialogRef.current;
+    if (!dialog || e.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const isInside =
+      rect.top <= e.clientY &&
+      e.clientY <= rect.top + rect.height &&
+      rect.left <= e.clientX &&
+      e.clientX <= rect.left + rect.width;
+    if (!isInside) {
+      dialog.close();
+    }
+  };
+
   const syncAccountQueryParam = useCallback((addr: string) => {
     if (typeof window === "undefined") return;
     try {
@@ -921,6 +956,16 @@ export default function App() {
           </nav>
 
           <div className="topbar-actions">
+            <button
+              type="button"
+              className="btn btn-demo"
+              onClick={() => setShowDemoVideo(true)}
+              title="Ver video demo de 47 segundos (flujo real en Stellar Testnet)"
+            >
+              <Play size={13} />
+              <span>Demo</span>
+            </button>
+
             <div className="guide-anchor" ref={guideRef}>
               <button
                 type="button"
@@ -2091,6 +2136,14 @@ export default function App() {
         <div className="desk-footer-inner">
           <span>Bóveda Pura Vida · Vault DeFi + Contrato Inversor en Stellar Soroban Testnet</span>
           <div className="desk-footer-links">
+            <button
+              type="button"
+              className="footer-link-btn"
+              onClick={() => setShowDemoVideo(true)}
+            >
+              <Play size={11} />
+              <span>Video demo (47s)</span>
+            </button>
             <a
               href="https://github.com/frarojas/boveda-cr-soroban"
               target="_blank"
@@ -2107,6 +2160,56 @@ export default function App() {
           </div>
         </div>
       </footer>
+
+      <dialog
+        ref={demoDialogRef}
+        className="demo-dialog"
+        aria-labelledby="demo-dialog-title"
+        onClose={() => setShowDemoVideo(false)}
+        onClick={handleDemoDialogClick}
+        {...({ closedby: "any" } as Record<string, string>)}
+      >
+        <div className="demo-dialog-inner">
+          <div className="demo-dialog-head">
+            <div className="demo-dialog-title-wrap">
+              <span className="demo-dialog-badge">Testnet Live · 47s</span>
+              <h2 id="demo-dialog-title" className="demo-dialog-title">
+                Demo en vivo · invest → accrue → try_*
+              </h2>
+            </div>
+            <div className="demo-dialog-actions">
+              <a
+                href={DEMO_VIDEO_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="mini-btn"
+              >
+                <span>YouTube</span>
+                <ExternalLink size={11} />
+              </a>
+              <button
+                type="button"
+                className="btn btn-icon"
+                onClick={() => setShowDemoVideo(false)}
+                aria-label="Cerrar video demo"
+                title="Cerrar (Esc)"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          </div>
+          <div className="demo-video-frame">
+            {showDemoVideo && (
+              <iframe
+                src={DEMO_VIDEO_EMBED_URL}
+                title="Bóveda Pura Vida — Demo en vivo en Stellar Soroban Testnet"
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                allowFullScreen
+              />
+            )}
+          </div>
+        </div>
+      </dialog>
 
       {/* Compact Sticky Mobile Quick-Action Dock (< 640px) */}
       <div className="mobile-dock" role="region" aria-label="Acciones rápidas en móvil">
